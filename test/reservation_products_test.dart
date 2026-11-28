@@ -101,10 +101,11 @@ void main() {
         ReservationProductDetailPage(
           productRef: '00000000-0000-4000-8000-000000000001',
           call: (p) async {
-            if (p['action'] == 'detail')
+            if (p['action'] == 'detail') {
               return {
                 'items': [product()],
               };
+            }
             requests.add(p['requestId']);
             attempts++;
             if (attempts == 1) throw StateError('temporary failure');

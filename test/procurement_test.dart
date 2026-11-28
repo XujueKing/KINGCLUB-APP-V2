@@ -79,7 +79,7 @@ void main() {
         };
         Future<Map<String, dynamic>> call(Map<String, dynamic> p) async {
           requests.add(p);
-          if (p['action'] == 'context')
+          if (p['action'] == 'context') {
             return {
               'storeRef': 'store',
               'permissions': [owner ? 'cashbook.review' : 'purchase.buy'],
@@ -95,6 +95,7 @@ void main() {
                 },
               ],
             };
+          }
           if (p['action'] == 'purchase_batch') return batch();
           status = 'approved';
           revision++;

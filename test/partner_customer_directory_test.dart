@@ -162,12 +162,13 @@ void main() {
             targetAccount: 'U00000000002',
             call: (input) async {
               calls.add(Map.of(input));
-              if (input['action'] == 'customer_status')
+              if (input['action'] == 'customer_status') {
                 return {
                   'status': 'active',
                   'registrationStatus': 'approved',
                   'canSetStatus': true,
                 };
+              }
               return p;
             },
           ),
@@ -251,8 +252,9 @@ void main() {
           PartnerCustomerDetailPage(
             targetAccount: 'U00000000002',
             call: (input) async {
-              if (input['action'] == 'customer_status')
+              if (input['action'] == 'customer_status') {
                 throw StateError('stale photo version');
+              }
               reads++;
               return pending();
             },

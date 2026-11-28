@@ -20,7 +20,7 @@ void main() {
           MessagingRepository(
             account: 'me',
             call: (id, params) async {
-              if (id == 'K260913000619')
+              if (id == 'K260913000619') {
                 return {
                   'groupName': '测试群',
                   'ownerAccount': owner ? 'me' : 'other',
@@ -28,6 +28,7 @@ void main() {
                   'metadataVersion': 0,
                   'members': [],
                 };
+              }
               if (id == 'K260913000621') return {'settings': {}};
               if (id == 'K260913000625') {
                 sent = params;
