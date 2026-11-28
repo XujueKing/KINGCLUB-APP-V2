@@ -1,4 +1,5 @@
 import '../features/club/presentation/together_entry_page.dart';
+import '../features/club/data/friday_invitation_review_bookings.dart';
 import '../features/commerce/presentation/live_order_payment_page.dart';
 import '../features/commerce/data/ordering_order_repository.dart';
 import '../features/commerce/presentation/managed_tables_page.dart';
@@ -212,6 +213,7 @@ GoRouter appRouter(Ref ref) {
       // Real builds must not fall back to demo business even before login loads.
       final blocked = unavailableLiveFeature(
         state.uri,
+        fridayOrderReview: fridayInvitationReviewEnabled,
         liveMode:
             kingclubApiBaseUrl.isNotEmpty ||
             realMode ||
@@ -1278,6 +1280,7 @@ class OrderCenterRoute extends GoRouteData with $OrderCenterRoute {
 
   @override
   Widget build(BuildContext context, GoRouterState state) => MemberOrdersPage(
+    reviewOnly: fridayInvitationReviewEnabled,
     onBack: () =>
         context.canPop() ? context.pop() : const AppShellRoute().go(context),
     onOpenOrder: (orderRef) =>

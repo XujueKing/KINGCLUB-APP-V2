@@ -18,6 +18,7 @@ import 'together_date_picker.dart';
 import 'together_ticket_page.dart';
 import 'together_artwork_contrast.dart';
 import 'together_activity_action.dart';
+import 'together_invitation_review.dart';
 import 'together_seat_cards.dart';
 import 'together_removal_page.dart';
 
@@ -769,6 +770,7 @@ class TogetherAvailableRow extends StatelessWidget {
     this.onAction,
     this.onStore,
     this.actionLabel = '查看',
+    this.kickerLabel,
     this.showHeading = true,
     this.edgeInset = true,
     this.expanded = false,
@@ -780,6 +782,7 @@ class TogetherAvailableRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onAction, onStore;
   final String actionLabel;
+  final String? kickerLabel;
   final bool showHeading, edgeInset, expanded, showAction, blurFooter;
   final bool compactPreview;
 
@@ -872,14 +875,17 @@ class TogetherAvailableRow extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Text(
-                  !expanded && party.hasEnded
-                      ? '已结束'
-                      : party.cardKicker ?? party.feeLabel,
+                  kickerLabel ??
+                      (!expanded && showFridayInvitationReview(party.theme)
+                          ? '进行中 · 演示'
+                          : !expanded && party.hasEnded
+                          ? '已结束'
+                          : party.cardKicker ?? party.feeLabel),
                   key: ValueKey('together-kicker-${party.ref}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textStyle(
-                    compact ? 10 : 13,
+                    compact ? 10 : (kickerLabel == null ? 13 : 17),
                     weight: FontWeight.w700,
                     color: ink.editorialSecondary,
                     height: compact ? 1.1 : 1.3,

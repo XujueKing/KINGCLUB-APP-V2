@@ -16,6 +16,7 @@ import '../data/together_play.dart';
 import '../data/together_read_history.dart';
 import '../data/together_store.dart';
 import 'together_activity_page.dart';
+import 'together_invitation_review.dart';
 import 'together_play_page.dart';
 
 class TogetherTodayPage extends StatefulWidget {
@@ -191,6 +192,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
         context,
         party: party,
         repository: widget.repository,
+        viewerAvatar: _viewerAvatar,
         onJoin: (value) async {
           changed = true;
           await widget.onJoin(value);
@@ -223,7 +225,9 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
   }
 
   Future<void> _action(TogetherParty party) async {
-    if (party.hasEnded || !_seen.contains(party.ref)) {
+    if (showFridayInvitationReview(party.theme) ||
+        party.hasEnded ||
+        !_seen.contains(party.ref)) {
       await _open(party);
       return;
     }
@@ -523,6 +527,10 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                   );
                 }
                 final party = _items[index];
+                final opensDetail =
+                    showFridayInvitationReview(party.theme) ||
+                    party.hasEnded ||
+                    !_seen.contains(party.ref);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 20),
                   child: ExcludeSemantics(
@@ -550,10 +558,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                             showHeading: false,
                             showAction: true,
                             blurFooter: false,
-                            actionLabel:
-                                !party.hasEnded && _seen.contains(party.ref)
-                                ? '加入'
-                                : '查看',
+                            actionLabel: opensDetail ? '查看' : '加入',
                             onTap: () => _open(party),
                             onStore: () => openTogetherStore(
                               context,
@@ -563,8 +568,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                               onAdmission: widget.onAdmission,
                             ),
                             onAction:
-                                !party.hasEnded &&
-                                    _seen.contains(party.ref) &&
+                                !opensDetail &&
                                     (!party.canAct || party.hasAdmissionTicket)
                                 ? null
                                 : () => _action(party),

@@ -14,6 +14,7 @@ UnavailableLiveFeature? unavailableLiveFeature(
   Uri location, {
   required bool liveMode,
   bool hasLiveOrderingContext = false,
+  bool fridayOrderReview = false,
 }) {
   if (!liveMode) return null;
   final path = location.path;
@@ -24,6 +25,7 @@ UnavailableLiveFeature? unavailableLiveFeature(
     return UnavailableLiveFeature.accountDeletion;
   }
   if (path == '/me/assets') return UnavailableLiveFeature.assets;
+  if (fridayOrderReview && path == '/commerce/orders') return null;
   if (path == '/commerce/orders' ||
       path.startsWith('/commerce/orders/') ||
       path == '/commerce/payment') {

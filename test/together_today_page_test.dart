@@ -3,15 +3,18 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/core/design_system/king_localizations.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
+import 'package:kingclub/src/features/club/data/friday_invitation_review_bookings.dart';
 import 'package:kingclub/src/features/club/data/together_feed.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_read_history.dart';
 import 'package:kingclub/src/features/club/presentation/together_today_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_activity_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_artwork_contrast.dart';
+import 'package:kingclub/src/features/club/presentation/together_invitation_review.dart';
 import 'package:kingclub/src/features/club/presentation/together_play_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_activity_action.dart';
 import 'package:kingclub/src/features/club/presentation/together_seat_cards.dart';
+import 'package:kingclub/src/features/commerce/presentation/member_orders_page.dart';
 
 import 'together_play_test.dart' as old;
 
@@ -98,6 +101,167 @@ Future<void> mount(
 }
 
 void main() {
+  testWidgets('Friday review keeps its layout and changes the weekly roster', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FlutterSecureStorage.setMockInitialValues({
+      'kingclub.auth.session':
+          '{"account":{"userAccount":"friday-review-test"}}',
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final party = old.fixture(theme: '99元周五卡颜派对');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        home: TogetherActivityPage(
+          party: party,
+          repository: Feed(),
+          onJoin: (_) async {},
+          onAdmission: (_) async {},
+          onViewed: () {},
+          initialReadComplete: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('活动报名'), findsOneWidget);
+    expect(find.text('活动介绍'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text(party.description).last).dy,
+      greaterThan(tester.getTopLeft(find.text('活动介绍')).dy),
+    );
+    expect(find.text('参加须知'), findsOneWidget);
+    expect(find.text(party.rules), findsOneWidget);
+    expect(find.text('配桌规则'), findsOneWidget);
+    expect(find.text('活动流程演示'), findsNothing);
+    expect(find.text('已报名'), findsOneWidget);
+    expect(find.text('我的卡座'), findsNothing);
+    final card = find.byKey(const ValueKey('together-review-carousel'));
+    final firstRoster = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == '阿辰',
+    );
+    final secondRoster = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == '远山',
+    );
+    final myAvatar = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == '我的报名头像',
+    );
+    expect(find.text('星期五 12月4日'), findsOneWidget);
+    expect(myAvatar, findsOneWidget);
+    expect(firstRoster, findsOneWidget);
+    expect(secondRoster, findsNothing);
+    await tester.drag(card, const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('星期五 12月11日'), findsOneWidget);
+    expect(find.text('活动报名'), findsOneWidget);
+    expect(find.text('38 人已报名'), findsOneWidget);
+    expect(find.text('报名'), findsOneWidget);
+    expect(myAvatar, findsNothing);
+    expect(firstRoster, findsNothing);
+    expect(secondRoster, findsOneWidget);
+    await tester.tap(find.text('报名'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('已报名'), findsOneWidget);
+    expect(find.text('39 人已报名'), findsOneWidget);
+    expect(myAvatar, findsOneWidget);
+    expect(secondRoster, findsOneWidget);
+    expect(find.text('我的卡座'), findsNothing);
+    await tester.drag(card, const Offset(220, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('星期五 12月4日'), findsOneWidget);
+    expect(find.text('38 人已报名'), findsOneWidget);
+    expect(firstRoster, findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('review-orders'),
+        theme: KingTheme.dark,
+        locale: kingSupportedLocales.first,
+        supportedLocales: kingSupportedLocales,
+        localizationsDelegates: kingLocalizationDelegates,
+        home: MemberOrdersPage(reviewOnly: true, onBack: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('我的订单'), findsOneWidget);
+    final nextOrder = find.text('星期五 12月11日 · 已报名 · 审核样例');
+    expect(nextOrder, findsOneWidget);
+    await tester.tap(nextOrder);
+    await tester.pumpAndSettle();
+    expect(find.text('活动订单'), findsOneWidget);
+    expect(nextOrder, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !const bool.fromEnvironment('KINGCLUB_AA_INVITATION_REVIEW'));
+
+  testWidgets('AA review keeps the roster and invitation on the activity', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: TogetherInvitationReview(title: '99元周五卡颜派对'),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('活动流程演示'), findsNothing);
+    expect(find.text('我的卡座'), findsNothing);
+    await tester.tap(find.text('更多成员（7）'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('一一'), findsOneWidget);
+    expect(find.text('一一'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('邀请新成员'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('微信'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小夏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('发送邀请 · 预览'));
+    await tester.pumpAndSettle();
+    expect(find.text('打开小程序'), findsOneWidget);
+    expect(find.text('打开 App'), findsOneWidget);
+    await tester.tap(find.text('打开 App'));
+    await tester.pumpAndSettle();
+    expect(find.text('活动报名'), findsOneWidget);
+    expect(find.text('入场二维码 · 审核样例'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('Friday order automatically reveals the table at noon', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    final release = fridayInvitationReviewRelease(1);
+    var now = release.subtract(const Duration(seconds: 2));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        home: FridayInvitationReviewOrderPage(week: 1, clock: () => now),
+      ),
+    );
+    expect(find.text('我的卡座'), findsNothing);
+    expect(find.text('入场二维码 · 审核样例'), findsNothing);
+    now = release;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('我的卡座'), findsOneWidget);
+    expect(find.bySemanticsLabel('第一排男生'), findsOneWidget);
+    expect(find.bySemanticsLabel('第二排女生'), findsOneWidget);
+    expect(find.text('入场二维码 · 审核样例'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('compact card expands to editorial detail and returns', (
     tester,
   ) async {

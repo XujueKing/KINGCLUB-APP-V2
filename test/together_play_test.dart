@@ -35,6 +35,7 @@ class Stores implements TogetherStoreRepository {
 
 TogetherParty fixture({
   String ref = 'night',
+  String? theme,
   String city = '430200',
   TogetherFeeMode fee = TogetherFeeMode.aa,
   TogetherJoinState state = TogetherJoinState.available,
@@ -60,7 +61,7 @@ TogetherParty fixture({
   String? cardStoreSubtitle,
 }) => TogetherParty(
   ref: ref,
-  theme: ref == 'night' ? '周末微醺交友局' : '一起听歌 · 认识新朋友',
+  theme: theme ?? (ref == 'night' ? '周末微醺交友局' : '一起听歌 · 认识新朋友'),
   cityCode: city,
   cityName: '株洲市',
   storeRef: 'fixture-store',

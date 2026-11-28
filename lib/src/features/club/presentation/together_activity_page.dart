@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../commerce/presentation/store_home_page.dart';
 
 import '../../../core/design_system/king_back_gesture.dart';
+import '../data/friday_invitation_review_bookings.dart';
 import '../data/together_play.dart';
 import 'legacy_club_components.dart';
 import 'together_play_page.dart';
 import 'together_removal_page.dart';
 import 'together_activity_close.dart';
+import 'together_invitation_review.dart';
 import 'together_seat_cards.dart';
 import 'together_seat_picker.dart';
 import '../data/secure_together_play_repository.dart';
@@ -79,6 +81,7 @@ Future<void> openTogetherActivity(
   required Future<void> Function(TogetherParty) onAdmission,
   required VoidCallback onViewed,
   ValueChanged<TogetherParty>? onLoaded,
+  ImageProvider? viewerAvatar,
   bool fromStore = false,
   bool initialReadComplete = false,
 }) async {
@@ -98,6 +101,7 @@ Future<void> openTogetherActivity(
       onAdmission: onAdmission,
       onViewed: onViewed,
       onLoaded: onLoaded,
+      viewerAvatar: viewerAvatar,
       fromStore: fromStore,
       initialReadComplete: initialReadComplete,
     ),
@@ -116,6 +120,7 @@ class TogetherActivityPage extends StatefulWidget {
     required this.onAdmission,
     required this.onViewed,
     this.onLoaded,
+    this.viewerAvatar,
     this.entranceAnimation,
     this.initialReadComplete = false,
     this.fromStore = false,
@@ -125,6 +130,7 @@ class TogetherActivityPage extends StatefulWidget {
   final Future<void> Function(TogetherParty) onJoin, onAdmission;
   final VoidCallback onViewed;
   final ValueChanged<TogetherParty>? onLoaded;
+  final ImageProvider? viewerAvatar;
   final Animation<double>? entranceAnimation;
   final bool initialReadComplete;
   final bool fromStore;
@@ -136,6 +142,12 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   final _cardBodyKey = GlobalKey();
   final _scroll = ScrollController();
   late TogetherParty _party = widget.party;
+  bool get _invitationReview => showFridayInvitationReview(_party.theme);
+  FridayInvitationReviewBookings? _reviewBookings;
+  List<int> _reviewRegisteredWeeks = const [];
+  int _reviewWeek = 0;
+  double _reviewDrag = 0;
+
   bool _loading = true, _loaded = false, _acting = false, _marked = false;
   bool _started = false;
   Animation<double>? _routeAnimation;
@@ -143,6 +155,50 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   @override
   void initState() {
     super.initState();
+    if (_invitationReview) _loadReviewBookings();
+  }
+
+  Future<void> _loadReviewBookings() async {
+    final bookings = await FridayInvitationReviewBookings.forMember();
+    if (bookings == null) return;
+    final weeks = await bookings.read();
+    if (!mounted) return;
+    setState(() {
+      _reviewBookings = bookings;
+      _reviewRegisteredWeeks = weeks;
+    });
+  }
+
+  Future<void> _registerReview() async {
+    final bookings = _reviewBookings;
+    if (bookings == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('确认报名'),
+        content: Text('${fridayInvitationReviewLabel(1)}\n审核版报名不会扣款。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('确认'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await bookings.registerNextWeek();
+      if (mounted) setState(() => _reviewRegisteredWeeks = const [0, 1]);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('报名保存失败，请重试')));
+      }
+    }
   }
 
   @override
@@ -389,6 +445,91 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     );
   }
 
+  void _changeReviewWeek(int direction) {
+    final next = (_reviewWeek + direction).clamp(0, 1);
+    if (next != _reviewWeek) setState(() => _reviewWeek = next);
+  }
+
+  Widget _activityCard(BuildContext context) {
+    final reviewRegistered = _reviewRegisteredWeeks.contains(_reviewWeek);
+    final card = TogetherAvailableRow(
+      key: _invitationReview ? ValueKey(_reviewWeek) : null,
+      party: _party,
+      onStore: () => openTogetherStore(
+        context,
+        party: _party,
+        repository: widget.repository,
+        onJoin: widget.onJoin,
+        onAdmission: widget.onAdmission,
+      ),
+      onTap: () {},
+      edgeInset: false,
+      showHeading: false,
+      expanded: true,
+      showAction: true,
+      blurFooter: false,
+      kickerLabel: _invitationReview
+          ? fridayInvitationReviewLabel(_reviewWeek)
+          : null,
+      actionLabel: _invitationReview
+          ? (reviewRegistered ? '已报名' : '报名')
+          : (_party.hasEnded ? '已结束' : '加入'),
+      onAction: _invitationReview
+          ? (_reviewWeek == 1 && _reviewBookings != null && !reviewRegistered
+                ? _registerReview
+                : null)
+          : _loaded &&
+                !_loading &&
+                !_acting &&
+                !_party.hasEnded &&
+                _party.canAct &&
+                !_party.hasAdmissionTicket
+          ? _join
+          : null,
+    );
+    if (!_invitationReview) return card;
+
+    return Semantics(
+      label: '活动场次',
+      value: fridayInvitationReviewLabel(_reviewWeek),
+      increasedValue: _reviewWeek == 0 ? fridayInvitationReviewLabel(1) : null,
+      decreasedValue: _reviewWeek == 1 ? fridayInvitationReviewLabel(0) : null,
+      onIncrease: _reviewWeek == 0 ? () => _changeReviewWeek(1) : null,
+      onDecrease: _reviewWeek == 1 ? () => _changeReviewWeek(-1) : null,
+      child: GestureDetector(
+        key: const ValueKey('together-review-carousel'),
+        onHorizontalDragStart: (_) => _reviewDrag = 0,
+        onHorizontalDragUpdate: (details) => _reviewDrag += details.delta.dx,
+        onHorizontalDragEnd: (_) {
+          if (_reviewDrag.abs() >= 36) {
+            _changeReviewWeek(_reviewDrag < 0 ? 1 : -1);
+          }
+        },
+        child: ClipRect(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 230),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) {
+              final incoming = child.key == ValueKey(_reviewWeek);
+              final direction = _reviewWeek == 1 ? 1.0 : -1.0;
+              return SlideTransition(
+                position: Tween(
+                  begin: Offset(incoming ? direction : -direction, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              );
+            },
+            child: card,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final motion =
@@ -417,32 +558,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                   placeholderBuilder: togetherActivityPlaceholder,
                   child: RepaintBoundary(
                     key: _cardBodyKey,
-                    child: TogetherAvailableRow(
-                      party: _party,
-                      onStore: () => openTogetherStore(
-                        context,
-                        party: _party,
-                        repository: widget.repository,
-                        onJoin: widget.onJoin,
-                        onAdmission: widget.onAdmission,
-                      ),
-                      onTap: () {},
-                      edgeInset: false,
-                      showHeading: false,
-                      expanded: true,
-                      showAction: true,
-                      blurFooter: false,
-                      actionLabel: _party.hasEnded ? '已结束' : '加入',
-                      onAction:
-                          _loaded &&
-                              !_loading &&
-                              !_acting &&
-                              !_party.hasEnded &&
-                              _party.canAct &&
-                              !_party.hasAdmissionTicket
-                          ? _join
-                          : null,
-                    ),
+                    child: _activityCard(context),
                   ),
                 ),
                 if (_started)
@@ -461,7 +577,28 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (!_party.displaysStoreBranding) ...[
+                              if (_invitationReview) ...[
+                                TogetherInvitationReview(
+                                  title: _party.theme,
+                                  week: _reviewWeek,
+                                  registered: _reviewRegisteredWeeks.contains(
+                                    _reviewWeek,
+                                  ),
+                                  registrantAvatar: widget.viewerAvatar,
+                                ),
+                                const SizedBox(height: 26),
+                                const Text(
+                                  '活动介绍',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (!_invitationReview &&
+                                  !_party.displaysStoreBranding) ...[
                                 ListTile(
                                   contentPadding: EdgeInsets.zero,
                                   leading: TogetherStoreLogo(
@@ -480,7 +617,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                                 const SizedBox(height: 12),
                               ],
-                              if (_party.tables.isNotEmpty) ...[
+                              if (!_invitationReview &&
+                                  _party.tables.isNotEmpty) ...[
                                 const Text(
                                   '活动卡座',
                                   style: TextStyle(
@@ -544,8 +682,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                     ),
                                 const SizedBox(height: 20),
                               ],
-                              if (widget.repository
-                                  is TogetherRemovalRepository)
+                              if (!_invitationReview &&
+                                  widget.repository
+                                      is TogetherRemovalRepository)
                                 TextButton(
                                   onPressed: () async {
                                     await Navigator.of(context).push<void>(
@@ -572,19 +711,23 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                               ),
                               const SizedBox(height: 26),
                               Text(
-                                '${togetherTimeRange(_party)}\n${_party.storeName}\n${_party.place}',
+                                _invitationReview
+                                    ? '${fridayInvitationReviewLabel(_reviewWeek)} · 20:00–次日 02:00（演示）\n${_party.storeName}\n${_party.place}'
+                                    : '${togetherTimeRange(_party)}\n${_party.storeName}\n${_party.place}',
                                 style: const TextStyle(
                                   color: Colors.white60,
                                   fontSize: 15,
                                   height: 1.8,
                                 ),
                               ),
-                              if (_party.hasAdmissionTicket)
+                              if (!_invitationReview &&
+                                  _party.hasAdmissionTicket)
                                 TextButton(
                                   onPressed: () => widget.onAdmission(_party),
                                   child: const Text('查看已有入场券'),
                                 ),
-                              if (_party.eligibilityReasons.isNotEmpty)
+                              if (!_invitationReview &&
+                                  _party.eligibilityReasons.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 24),
                                   child: Text(
@@ -615,6 +758,27 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   height: 1.8,
                                 ),
                               ),
+                              if (_invitationReview) ...[
+                                const SizedBox(height: 26),
+                                const Text(
+                                  '配桌规则',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  '周四集中随机配桌，每桌 5 男 5 女。\n'
+                                  '周五北京时间 12:00 在「我的订单」公布本人卡座、同桌头像和入场二维码。',
+                                  style: TextStyle(
+                                    color: Colors.white60,
+                                    fontSize: 15,
+                                    height: 1.8,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),

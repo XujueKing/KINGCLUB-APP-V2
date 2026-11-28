@@ -11,6 +11,8 @@ import '../../../core/session/member_qr_memory.dart';
 import '../../../core/session/secure_session_store.dart';
 import '../../auth/data/auth_repository_provider.dart';
 import '../../auth/domain/auth_repository.dart';
+import '../../club/data/friday_invitation_review_bookings.dart';
+import '../../club/presentation/together_invitation_review.dart';
 import '../data/member_orders_repository.dart';
 import '../data/ordering_catalog_repository.dart';
 import '../../../core/media/cached_media_image.dart';
@@ -36,6 +38,7 @@ class MemberOrdersPage extends StatefulWidget {
     this.products = const [],
     this.refreshInterval,
     this.retainDuringRefresh = false,
+    this.reviewOnly = false,
   });
   final String? title;
   final bool expandItems;
@@ -44,6 +47,7 @@ class MemberOrdersPage extends StatefulWidget {
   final List<OrderingCatalogProduct> products;
   final Duration? refreshInterval;
   final bool retainDuringRefresh;
+  final bool reviewOnly;
   final VoidCallback onBack;
   final ValueChanged<String>? onOpenOrder;
   final String? orderRef;
@@ -64,6 +68,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
   Timer? refreshTimer;
   StreamSubscription<void>? sessionChanges;
   StreamSubscription<Map<String, dynamic>>? changes;
+  Future<List<int>>? _reviewWeeks;
   late final repository = MemberOrdersRepository.secure(kingclubApiBaseUrl);
   int get language {
     final locale = Localizations.localeOf(context);
@@ -87,8 +92,17 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
     foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (widget.reviewOnly) {
+      _reviewWeeks = _readReviewOrders();
+    }
     sessionChanges = SecureSessionStore.changes.stream.listen((_) {
       invalidate();
+      if (_reviewWeeks != null) {
+        final weeks = _readReviewOrders();
+        setState(() {
+          _reviewWeeks = weeks;
+        });
+      }
       if (foreground) unawaited(reload());
     });
     subscribe();
@@ -96,8 +110,14 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
     if (foreground) unawaited(reload());
   }
 
+  Future<List<int>> _readReviewOrders() async {
+    final bookings = await FridayInvitationReviewBookings.forMember();
+    return bookings == null ? const [] : bookings.read();
+  }
+
   void subscribe() {
     changes?.cancel();
+    if (widget.reviewOnly) return;
     changes = (widget.events ?? KingclubRealtime.shared.events).listen((event) {
       if (!foreground ||
           !mounted ||
@@ -171,7 +191,13 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
   }
 
   Future<void> reload({bool more = false}) async {
-    if (!mounted || !foreground || loading || (more && next == null)) return;
+    if (widget.reviewOnly ||
+        !mounted ||
+        !foreground ||
+        loading ||
+        (more && next == null)) {
+      return;
+    }
     final ticket = ++epoch, generation = MemberQrMemory.generation;
     final cursor = more ? next : null;
     final previous = more ? orders : <MemberOrder>[];
@@ -952,7 +978,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
       foregroundColor: Colors.white,
       leading: KingBackButton(onPressed: widget.onBack),
       actions: [
-        if (widget.orderRef == null && !widget.tableBill)
+        if (widget.orderRef == null && !widget.tableBill && !widget.reviewOnly)
           IconButton(
             key: const ValueKey('member-orders-refresh'),
             tooltip: t('refresh'),
@@ -963,75 +989,105 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
           ),
       ],
     ),
-    body: !foreground && !widget.retainDuringRefresh
-        ? const SizedBox.shrink()
-        : loading && orders.isEmpty
-        ? const Center(child: CircularProgressIndicator())
-        : failed
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    t(switch (failureCode) {
-                      'MEMBER_TABLE_BILL_UNAVAILABLE' => 'tableUnavailable',
-                      'MEMBER_ORDER_NOT_FOUND' when widget.tableBill =>
-                        'tableAccess',
-                      'SESSION_EXPIRED' ||
-                      'SESSION_CHANGED' => 'sessionExpired',
-                      _ => 'failed',
-                    }),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => unawaited(reload()),
-                    child: Text(t('refresh')),
-                  ),
-                ],
-              ),
-            ),
-          )
-        : widget.tableBill
-        ? RefreshIndicator(
-            onRefresh: reload,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(10),
-              children: [tableReceipt()],
-            ),
-          )
-        : orders.isEmpty
-        ? Center(
-            child: Text(
-              t('empty'),
-              style: const TextStyle(color: Colors.white70),
-            ),
-          )
-        : RefreshIndicator(
-            onRefresh: reload,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.all(widget.tableBill ? 10 : 16),
-              itemCount: orders.length + (next == null ? 0 : 1),
-              itemBuilder: (context, index) => index < orders.length
-                  ? orderCard(orders[index])
-                  : Center(
-                      child: TextButton(
-                        onPressed: loading
-                            ? null
-                            : () => unawaited(reload(more: true)),
-                        child: loading
-                            ? const CircularProgressIndicator()
-                            : Text(t('more')),
+    body: _reviewWeeks == null || !foreground
+        ? _ordersBody()
+        : FutureBuilder<List<int>>(
+            future: _reviewWeeks,
+            builder: (context, snapshot) => Column(
+              children: [
+                if (snapshot.connectionState == ConnectionState.done)
+                  for (final week in snapshot.data ?? const <int>[])
+                    Card(
+                      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: ListTile(
+                        title: const Text(fridayInvitationReviewTitle),
+                        subtitle: Text(
+                          '${fridayInvitationReviewLabel(week)} · 已报名 · 审核样例',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                FridayInvitationReviewOrderPage(week: week),
+                          ),
+                        ),
                       ),
                     ),
+                if (snapshot.connectionState == ConnectionState.done &&
+                    (snapshot.data?.isEmpty ?? true))
+                  Expanded(child: _ordersBody()),
+              ],
             ),
           ),
   );
+
+  Widget _ordersBody() => !foreground && !widget.retainDuringRefresh
+      ? const SizedBox.shrink()
+      : loading && orders.isEmpty
+      ? const Center(child: CircularProgressIndicator())
+      : failed
+      ? Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  t(switch (failureCode) {
+                    'MEMBER_TABLE_BILL_UNAVAILABLE' => 'tableUnavailable',
+                    'MEMBER_ORDER_NOT_FOUND' when widget.tableBill =>
+                      'tableAccess',
+                    'SESSION_EXPIRED' || 'SESSION_CHANGED' => 'sessionExpired',
+                    _ => 'failed',
+                  }),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => unawaited(reload()),
+                  child: Text(t('refresh')),
+                ),
+              ],
+            ),
+          ),
+        )
+      : widget.tableBill
+      ? RefreshIndicator(
+          onRefresh: reload,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(10),
+            children: [tableReceipt()],
+          ),
+        )
+      : orders.isEmpty
+      ? Center(
+          child: Text(
+            t('empty'),
+            style: const TextStyle(color: Colors.white70),
+          ),
+        )
+      : RefreshIndicator(
+          onRefresh: reload,
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(widget.tableBill ? 10 : 16),
+            itemCount: orders.length + (next == null ? 0 : 1),
+            itemBuilder: (context, index) => index < orders.length
+                ? orderCard(orders[index])
+                : Center(
+                    child: TextButton(
+                      onPressed: loading
+                          ? null
+                          : () => unawaited(reload(more: true)),
+                      child: loading
+                          ? const CircularProgressIndicator()
+                          : Text(t('more')),
+                    ),
+                  ),
+          ),
+        );
 }
 
 const _copy = {

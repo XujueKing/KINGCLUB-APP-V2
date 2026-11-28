@@ -142,6 +142,8 @@ flutter:
     - assets/legacy/payment/
     - assets/legacy/payment/legacy_alipay.png
     - assets/legacy/aa/
+    - assets/club/registration-avatars.webp
+    - assets/club/registration-avatars-next.webp
     - assets/club/calendar.svg
     - assets/club/king-wordmark.svg
     - assets/legacy/aa/man.png
