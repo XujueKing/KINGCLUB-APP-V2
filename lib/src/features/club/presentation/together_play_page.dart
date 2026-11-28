@@ -872,7 +872,9 @@ class TogetherAvailableRow extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Text(
-                  party.cardKicker ?? party.feeLabel,
+                  !expanded && party.hasEnded
+                      ? '已结束'
+                      : party.cardKicker ?? party.feeLabel,
                   key: ValueKey('together-kicker-${party.ref}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

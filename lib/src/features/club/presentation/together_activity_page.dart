@@ -213,6 +213,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     if (_acting ||
         !_loaded ||
         _loading ||
+        _party.hasEnded ||
         !_party.canAct ||
         _party.hasAdmissionTicket) {
       return;
@@ -353,7 +354,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                       expanded: true,
                       showAction: true,
                       blurFooter: false,
-                      actionLabel: '加入',
+                      actionLabel: sourceParty.hasEnded ? '已结束' : '加入',
                     ),
                   ),
                 ),
@@ -431,11 +432,12 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                       expanded: true,
                       showAction: true,
                       blurFooter: false,
-                      actionLabel: '加入',
+                      actionLabel: _party.hasEnded ? '已结束' : '加入',
                       onAction:
                           _loaded &&
                               !_loading &&
                               !_acting &&
+                              !_party.hasEnded &&
                               _party.canAct &&
                               !_party.hasAdmissionTicket
                           ? _join
@@ -489,7 +491,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                                 const SizedBox(height: 12),
                                 TogetherSeatCards(party: _party),
-                                if (_party.hasAdmissionTicket &&
+                                if (!_party.hasEnded &&
+                                    _party.hasAdmissionTicket &&
                                     widget.repository
                                         is SecureTogetherPlayRepository)
                                   TextButton(
@@ -502,8 +505,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                           : '申请调整座位',
                                     ),
                                   ),
-                                if (widget.repository
-                                    is SecureTogetherPlayRepository)
+                                if (!_party.hasEnded &&
+                                    widget.repository
+                                        is SecureTogetherPlayRepository)
                                   for (final request in _party.seatRequests)
                                     Card(
                                       child: ListTile(

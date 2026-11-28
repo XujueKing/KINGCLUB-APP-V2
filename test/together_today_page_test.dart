@@ -21,6 +21,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
   bool failDetail = false;
   bool includeOther = false;
   bool compact = false;
+  bool ended = false;
   String? cardPublisher;
   int detailCalls = 0;
   @override
@@ -38,6 +39,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
         ref: 'future',
         day: 30,
         merchantHost: false,
+        state: ended ? TogetherJoinState.closed : TogetherJoinState.available,
         cardLayout: compact ? 'compact' : 'editorial',
         cardPublisher: cardPublisher,
       ),
@@ -53,6 +55,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
       ref: ref,
       day: 30,
       merchantHost: false,
+      state: ended ? TogetherJoinState.closed : TogetherJoinState.available,
       cardLayout: compact ? 'compact' : 'editorial',
       cardPublisher: cardPublisher,
     );
@@ -137,6 +140,33 @@ void main() {
   });
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
+  });
+  testWidgets('ended recommendation stays visible and opens read-only detail', (
+    tester,
+  ) async {
+    var joins = 0;
+    await mount(tester, Feed()..ended = true, join: (_) async => joins++);
+    expect(find.text('已结束'), findsOneWidget);
+    final button = find.byKey(const ValueKey('together-join-future'));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    final detail = find.byType(TogetherActivityPage);
+    expect(detail, findsOneWidget);
+    final action = tester.widget<TogetherActivityAction>(
+      find.descendant(
+        of: detail,
+        matching: find.byType(TogetherActivityAction),
+      ),
+    );
+    expect(action.label, '已结束');
+    expect(action.onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('together-close-detail')));
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(detail, findsOneWidget);
+    expect(joins, 0);
   });
   testWidgets('unselected cards stay hidden through both opaque transitions', (
     tester,

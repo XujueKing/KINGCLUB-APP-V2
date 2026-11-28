@@ -223,7 +223,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
   }
 
   Future<void> _action(TogetherParty party) async {
-    if (!_seen.contains(party.ref)) {
+    if (party.hasEnded || !_seen.contains(party.ref)) {
       await _open(party);
       return;
     }
@@ -550,7 +550,8 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                             showHeading: false,
                             showAction: true,
                             blurFooter: false,
-                            actionLabel: _seen.contains(party.ref)
+                            actionLabel:
+                                !party.hasEnded && _seen.contains(party.ref)
                                 ? '加入'
                                 : '查看',
                             onTap: () => _open(party),
@@ -562,7 +563,8 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                               onAdmission: widget.onAdmission,
                             ),
                             onAction:
-                                _seen.contains(party.ref) &&
+                                !party.hasEnded &&
+                                    _seen.contains(party.ref) &&
                                     (!party.canAct || party.hasAdmissionTicket)
                                 ? null
                                 : () => _action(party),
