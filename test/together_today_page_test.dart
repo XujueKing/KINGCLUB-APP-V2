@@ -21,6 +21,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
   bool failDetail = false;
   bool includeOther = false;
   bool compact = false;
+  String? cardPublisher;
   int detailCalls = 0;
   @override
   Future<TogetherFeedPage> feed({
@@ -38,6 +39,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
         day: 30,
         merchantHost: false,
         cardLayout: compact ? 'compact' : 'editorial',
+        cardPublisher: cardPublisher,
       ),
       if (includeOther) old.fixture(ref: 'other', day: 30, merchantHost: false),
     ], null);
@@ -52,6 +54,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
       day: 30,
       merchantHost: false,
       cardLayout: compact ? 'compact' : 'editorial',
+      cardPublisher: cardPublisher,
     );
   }
 
@@ -95,7 +98,12 @@ void main() {
   testWidgets('compact card expands to editorial detail and returns', (
     tester,
   ) async {
-    await mount(tester, Feed()..compact = true);
+    await mount(
+      tester,
+      Feed()
+        ..compact = true
+        ..cardPublisher = 'store',
+    );
     expect(
       find.byKey(const ValueKey('together-compact-future')),
       findsOneWidget,
@@ -109,6 +117,13 @@ void main() {
       find.descendant(
         of: find.byType(TogetherActivityPage),
         matching: find.byKey(const ValueKey('together-artwork-region-future')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(TogetherActivityPage),
+        matching: find.byType(TogetherStoreLogo),
       ),
       findsOneWidget,
     );

@@ -459,23 +459,25 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: TogetherStoreLogo(
-                                  party: _party,
-                                  size: 48,
+                              if (!_party.displaysStoreBranding) ...[
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: TogetherStoreLogo(
+                                    party: _party,
+                                    size: 48,
+                                  ),
+                                  title: Text(_party.storeName),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => openTogetherStore(
+                                    context,
+                                    party: _party,
+                                    repository: widget.repository,
+                                    onJoin: widget.onJoin,
+                                    onAdmission: widget.onAdmission,
+                                  ),
                                 ),
-                                title: Text(_party.storeName),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => openTogetherStore(
-                                  context,
-                                  party: _party,
-                                  repository: widget.repository,
-                                  onJoin: widget.onJoin,
-                                  onAdmission: widget.onAdmission,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
+                                const SizedBox(height: 12),
+                              ],
                               if (_party.tables.isNotEmpty) ...[
                                 const Text(
                                   '活动卡座',
