@@ -12,6 +12,37 @@ import 'member_orders_repository_test.dart' as data;
 MemberOrdersSnapshot snapshot() =>
     MemberOrdersSnapshot.parse(data.pageFixture());
 void main() {
+  testWidgets('consumption center excludes orders that were never paid', (
+    tester,
+  ) async {
+    final paid = data.orderFixture(id: 'D00000000001')..['status'] = 'paid';
+    final pending = data.orderFixture(id: 'D00000000002')
+      ..['status'] = 'pending';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberOrdersPage(
+          onBack: () {},
+          events: const Stream.empty(),
+          consumptionHistory: true,
+          load: ({orderRef, beforeOrder}) async => MemberOrdersSnapshot.parse(
+            data.pageFixture(orders: [paid, pending]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Store orders'), findsOneWidget);
+    expect(find.text('Activity orders'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('member-order-D00000000001')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('member-order-D00000000002')),
+      findsNothing,
+    );
+  });
+
   testWidgets(
     'partial refund shows retained payment and only active delivery units',
     (tester) async {

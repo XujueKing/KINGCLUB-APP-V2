@@ -108,16 +108,20 @@ class SecureChatOutbox implements ProtectedChatOutbox {
   @override
   Future<List<Map<String, dynamic>>> read() => _exclusive(_read);
   @override
-  Future<void> put(Map<String, dynamic> message) => _exclusive(() async {
-    final items = await _read();
-    items.removeWhere(
-      (item) => item['clientMessageId'] == message['clientMessageId'],
-    );
-    if (items.length >= 200) throw StateError('待发送消息较多，请先处理失败消息');
-    items.add(message);
-    await _storage.write(key: _key, value: jsonEncode(items));
-    _changes.add(_account);
-  });
+  Future<void> put(Map<String, dynamic> message) => putAll([message]);
+
+  Future<void> putAll(List<Map<String, dynamic>> messages) =>
+      _exclusive(() async {
+        final items = await _read();
+        final ids = messages.map((item) => item['clientMessageId']).toSet();
+        items.removeWhere((item) => ids.contains(item['clientMessageId']));
+        if (items.length + messages.length > 200) {
+          throw StateError('待发送消息较多，请先处理失败消息');
+        }
+        items.addAll(messages);
+        await _storage.write(key: _key, value: jsonEncode(items));
+        _changes.add(_account);
+      });
   @override
   Future<void> remove(String clientMessageId) async {
     await _exclusive(() async {

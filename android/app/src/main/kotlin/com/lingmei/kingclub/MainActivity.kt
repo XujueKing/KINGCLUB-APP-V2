@@ -1,6 +1,7 @@
 package com.lingmei.kingclub
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import androidx.core.content.PermissionChecker
 import android.content.Intent
 import android.os.Build
@@ -50,6 +51,28 @@ class MainActivity : FlutterActivity() {
         val appUpdate = AppUpdate(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kingclub/app-update")
             .setMethodCallHandler { call, result -> appUpdate.handle(call, result) }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kingclub/activity-share")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "shareText") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val text = call.arguments as? String
+                if (text.isNullOrBlank()) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                try {
+                    startActivity(Intent.createChooser(share, null))
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kingclub/call-permission")
             .setMethodCallHandler { call, result ->
                 if (call.method != "request") result.notImplemented()

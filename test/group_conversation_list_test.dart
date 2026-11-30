@@ -15,7 +15,7 @@ void main() {
       final repo = MessagingRepository(
         account: 'me',
         call: (id, params) async {
-          if (id == 'K260913000607')
+          if (id == 'K260913000607') {
             return {
               'items': [
                 {
@@ -34,18 +34,20 @@ void main() {
               ],
               'hasMore': false,
             };
+          }
           if (id == 'K260913000623') {
             setting = params;
             pinned = params['pinned'] as bool;
             return {'saved': true};
           }
-          if (id == 'K260913000621')
+          if (id == 'K260913000621') {
             return {
               'messages': [],
               'hasMore': false,
               'readSequence': 0,
               'lastSequence': 0,
             };
+          }
           throw StateError('Unexpected interface $id');
         },
       );

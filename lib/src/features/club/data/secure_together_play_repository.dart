@@ -299,6 +299,8 @@ class SecureTogetherPlayRepository
       return DateTime(d.year, d.month, d.day, d.hour, d.minute, d.second);
     }
 
+    final ended =
+        r['partyStatus'] == 'ended' || !end.isAfter(DateTime.now().toUtc());
     return TogetherParty(
       ref: _ref(r['ref']),
       theme: _text(r['theme']),
@@ -367,11 +369,12 @@ class SecureTogetherPlayRepository
           : _money(r['myPayableCents']),
       feeMode: fee,
       priceMinor: _money(r['priceCents']),
+      activityEnded: ended && r['partyStatus'] != 'cancelled',
       state: r['partyStatus'] == 'cancelled'
           ? TogetherJoinState.cancelled
           : bookingStatus == 'paid'
           ? TogetherJoinState.joined
-          : !end.isAfter(DateTime.now().toUtc())
+          : ended
           ? TogetherJoinState.closed
           : bookingStatus == 'pending' || bookingStatus == 'paying'
           ? TogetherJoinState.pendingPayment

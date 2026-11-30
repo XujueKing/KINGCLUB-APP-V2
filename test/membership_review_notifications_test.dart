@@ -118,10 +118,11 @@ void main() {
         },
         request: (id, params, s) async {
           expect(params['membershipNotices'], 1);
-          if (id == 'K261002001961')
+          if (id == 'K261002001961') {
             rows = [
               for (final row in rows) {...row, 'read': true},
             ];
+          }
           return {
             'result': {
               'notices': rows,

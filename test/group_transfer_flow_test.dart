@@ -16,7 +16,7 @@ void main() {
         MessagingRepository(
           account: 'me',
           call: (id, params) async {
-            if (id == 'K260913000619')
+            if (id == 'K260913000619') {
               return {
                 'groupName': '群',
                 'ownerAccount': owner,
@@ -35,6 +35,7 @@ void main() {
                   },
                 ],
               };
+            }
             if (id == 'K260913000621') return {'settings': {}};
             if (id == 'K260913000626') {
               calls.add(params);

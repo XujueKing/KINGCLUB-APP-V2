@@ -18,6 +18,7 @@ class CachedMediaImage extends StatefulWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.errorBuilder,
     this.cache,
     this.cacheOnly = false,
@@ -31,6 +32,7 @@ class CachedMediaImage extends StatefulWidget {
   final bool private;
   final double? width, height;
   final BoxFit fit;
+  final AlignmentGeometry alignment;
   final ImageErrorWidgetBuilder? errorBuilder;
   final MediaCache? cache;
   final bool cacheOnly;
@@ -127,6 +129,7 @@ class _CachedMediaImageState extends State<CachedMediaImage> {
           width: widget.width,
           height: widget.height,
           fit: widget.fit,
+          alignment: widget.alignment,
           cacheWidth: widget.cacheWidth,
           errorBuilder: widget.errorBuilder,
         );

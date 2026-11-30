@@ -100,12 +100,13 @@ void main() {
   ) async {
     await tester.pumpWidget(
       app((p) async {
-        if (p['action'] == 'task_candidates')
+        if (p['action'] == 'task_candidates') {
           return {
             'items': [
               {'ref': 'picked', 'name': '已关联顾客'},
             ],
           };
+        }
         if (p['action'] == 'task_submit') {
           throw const AuthFailure('PARTNER_EVIDENCE_INVALID', 'invalid');
         }

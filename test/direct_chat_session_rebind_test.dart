@@ -21,10 +21,11 @@ void main() {
       MessagingRepository repo(String text) => MessagingRepository(
         account: 'me',
         call: (id, params) async {
-          if (id == 'K260913000604')
+          if (id == 'K260913000604') {
             return history([
               ack({'clientMessageId': 'one', 'text': text}),
             ]);
+          }
           return {};
         },
       );

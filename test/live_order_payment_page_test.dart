@@ -223,11 +223,22 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('payment-provider-wechat')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('checkout-payment-sheet')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('checkout-payment-sheet')),
+          findsOneWidget,
+        );
         expect(find.text('Unavailable'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('应付 ￥0.10'), findsOneWidget);
+        final paymentFooter = find.byKey(const ValueKey('payment-bottom-bar'));
+        expect(
+          find.descendant(of: paymentFooter, matching: find.text('应付')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: paymentFooter, matching: find.text('¥0.10')),
+          findsOneWidget,
+        );
         await tester.tap(find.text('立即支付'));
         await tester.pumpAndSettle();
         expect(submitted, 1);

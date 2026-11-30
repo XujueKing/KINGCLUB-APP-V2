@@ -85,22 +85,24 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('不使用商家券'));
       await tester.tap(find.text('不使用商家券'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('门店券 · 抵¥5.00').last);
       await tester.pumpAndSettle();
-      expect(find.text('抵扣后应付 ¥5.00'), findsOneWidget);
+      expect(find.text('抵扣后应付'), findsOneWidget);
+      expect(find.text('¥5.00'), findsOneWidget);
       await tester.ensureVisible(find.text('确认付款'));
       await tester.tap(find.text('确认付款'));
       await tester.pumpAndSettle();
       expect(find.text('核对原付款结果'), findsOneWidget);
       expect(
         tester
-            .widget<DropdownButton<String>>(
-              find.byType(DropdownButton<String>).first,
+            .widgetList<DropdownButton<String>>(
+              find.byType(DropdownButton<String>),
             )
-            .onChanged,
-        isNull,
+            .every((dropdown) => dropdown.onChanged == null),
+        isTrue,
       );
       await tester.ensureVisible(find.text('核对原付款结果'));
       await tester.tap(find.text('核对原付款结果'));
@@ -167,8 +169,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests.length, 2);
       expect(requests.first, requests.last);
-      expect(find.text('优惠前应付 ¥160.00'), findsOneWidget);
-      expect(find.text('年龄附加费 ¥10.00'), findsOneWidget);
+      expect(find.text('优惠前应付'), findsOneWidget);
+      expect(find.text('年龄附加费'), findsOneWidget);
+      expect(find.text('¥10.00'), findsOneWidget);
+      expect(find.text('¥160.00'), findsNWidgets(2));
       expect(find.textContaining('尚未扣款或占位'), findsOneWidget);
       expect(find.text('查看入场券'), findsNothing);
       expect(tester.takeException(), isNull);

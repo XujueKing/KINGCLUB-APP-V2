@@ -1,4 +1,5 @@
 import '../features/club/presentation/together_entry_page.dart';
+import '../features/club/presentation/member_activity_records_page.dart';
 import '../features/commerce/presentation/live_order_payment_page.dart';
 import '../features/commerce/data/ordering_order_repository.dart';
 import '../features/commerce/presentation/managed_tables_page.dart';
@@ -642,6 +643,8 @@ class AppShellRoute extends GoRouteData with $AppShellRoute {
     onOpenPersonalQr: () => const PersonalQrRoute().push<void>(context),
     onOpenSettings: () => const SettingsRoute().push<void>(context),
     onOpenOrders: () => const OrderCenterRoute().push<void>(context),
+    onOpenReservations: () =>
+        const MemberActivityReservationsRoute().push<void>(context),
     onOpenFriendRequests: () => const FriendRequestsRoute().push<void>(context),
     onOpenAddFriend: () => const AddFriendRoute().push<void>(context),
     onOpenBlacklist: () => const BlacklistRoute().push<void>(context),
@@ -688,6 +691,8 @@ class ContentFeedRoute extends GoRouteData with $ContentFeedRoute {
     onOpenPersonalQr: () => const PersonalQrRoute().push<void>(context),
     onOpenSettings: () => const SettingsRoute().push<void>(context),
     onOpenOrders: () => const OrderCenterRoute().push<void>(context),
+    onOpenReservations: () =>
+        const MemberActivityReservationsRoute().push<void>(context),
     onOpenFriendRequests: () => const FriendRequestsRoute().push<void>(context),
     onOpenAddFriend: () => const AddFriendRoute().push<void>(context),
     onOpenBlacklist: () => const BlacklistRoute().push<void>(context),
@@ -734,6 +739,8 @@ class ContactsRoute extends GoRouteData with $ContactsRoute {
     onOpenPersonalQr: () => const PersonalQrRoute().push<void>(context),
     onOpenSettings: () => const SettingsRoute().push<void>(context),
     onOpenOrders: () => const OrderCenterRoute().push<void>(context),
+    onOpenReservations: () =>
+        const MemberActivityReservationsRoute().push<void>(context),
     onOpenFriendRequests: () => const FriendRequestsRoute().push<void>(context),
     onOpenAddFriend: () => const AddFriendRoute().push<void>(context),
     onOpenBlacklist: () => const BlacklistRoute().push<void>(context),
@@ -1278,11 +1285,28 @@ class OrderCenterRoute extends GoRouteData with $OrderCenterRoute {
 
   @override
   Widget build(BuildContext context, GoRouterState state) => MemberOrdersPage(
+    consumptionHistory: true,
     onBack: () =>
         context.canPop() ? context.pop() : const AppShellRoute().go(context),
     onOpenOrder: (orderRef) =>
         OrderDetailRoute(FakeOrderRef(orderRef)).push<void>(context),
   );
+}
+
+@TypedGoRoute<MemberActivityReservationsRoute>(
+  path: '/club/my-activity-reservations',
+)
+class MemberActivityReservationsRoute extends GoRouteData
+    with $MemberActivityReservationsRoute {
+  const MemberActivityReservationsRoute();
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      MemberActivityReservationsPage(
+        onBack: () => context.canPop()
+            ? context.pop()
+            : const AppShellRoute().go(context),
+      );
 }
 
 class OrderDetailRoute extends GoRouteData with $OrderDetailRoute {

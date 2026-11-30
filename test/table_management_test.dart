@@ -29,7 +29,7 @@ void main() {
       final repo = TableManagementRepository(
         readSession: () async => credentials(),
         request: (id, params, _) async {
-          if (id == 'K260920000820')
+          if (id == 'K260920000820') {
             return {
               'result': {
                 'tables': [
@@ -48,6 +48,7 @@ void main() {
                 'nextAfterTable': null,
               },
             };
+          }
           expect(params['businessDate'], '2026-09-20');
           return {
             'result': {

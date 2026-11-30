@@ -35,6 +35,10 @@ class Stores implements TogetherStoreRepository {
 
 TogetherParty fixture({
   String ref = 'night',
+  String? theme,
+  String storeName = '样例门店',
+  String description = '一起听音乐、认识新朋友。活动内容以本场说明为准。',
+  String rules = '报名与取消规则将在确认报名时展示。',
   String city = '430200',
   TogetherFeeMode fee = TogetherFeeMode.aa,
   TogetherJoinState state = TogetherJoinState.available,
@@ -45,6 +49,9 @@ TogetherParty fixture({
   String? ticketNumber,
   String? admissionCode,
   bool admissionUsed = false,
+  String? bookingRef,
+  String? bookingStatus,
+  int? bookingPayableMinor,
   bool merchantHost = true,
   List<TogetherParticipant>? participants,
   List<TogetherGender> seatGenders = const [],
@@ -60,15 +67,18 @@ TogetherParty fixture({
   String? cardStoreSubtitle,
 }) => TogetherParty(
   ref: ref,
-  theme: ref == 'night' ? '周末微醺交友局' : '一起听歌 · 认识新朋友',
+  theme: theme ?? (ref == 'night' ? '周末微醺交友局' : '一起听歌 · 认识新朋友'),
   cityCode: city,
   cityName: '株洲市',
   storeRef: 'fixture-store',
-  storeName: '样例门店',
+  storeName: storeName,
   assignedTable: assignedTable,
   ticketNumber: ticketNumber,
   admissionCode: admissionCode,
   admissionUsed: admissionUsed,
+  bookingRef: bookingRef,
+  bookingStatus: bookingStatus,
+  bookingPayableMinor: bookingPayableMinor,
   startsAt: DateTime(2026, 10, day, 21),
   endsAt: DateTime(2026, 10, day + 1, 2),
   hostName: '样例发起人',
@@ -92,8 +102,8 @@ TogetherParty fixture({
   feeMode: fee,
   priceMinor: 38850,
   state: state,
-  description: '一起听音乐、认识新朋友。活动内容以本场说明为准。',
-  rules: '报名与取消规则将在确认报名时展示。',
+  description: description,
+  rules: rules,
 );
 
 class Repository implements TogetherPlayRepository {
@@ -241,7 +251,16 @@ void main() {
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
     );
-    await tester.ensureVisible(find.text('活动年龄上限为29周岁'));
+    await tester.scrollUntilVisible(
+      find.text('活动年龄上限为29周岁'),
+      160,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('活动年龄上限为29周岁'), findsOneWidget);
     expect(attempts, 0);

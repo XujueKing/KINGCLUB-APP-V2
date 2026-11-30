@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
+import 'package:kingclub/src/features/club/presentation/together_activity_content.dart';
 import 'package:kingclub/src/features/club/presentation/together_play_page.dart';
 
 import 'together_play_test.dart' show fixture;
@@ -40,7 +41,10 @@ void main() {
       final size = tester.getSize(card);
       expect(size.width / size.height, closeTo(2.24, .01));
       expect(find.text(party.theme), findsOneWidget);
-      expect(find.text(party.feeLabel), findsOneWidget);
+      expect(
+        find.text(togetherActivityDateLabel(party.startsAt)),
+        findsOneWidget,
+      );
       final title = tester.widget<Text>(
         find.byKey(const ValueKey('together-editorial-title-night')),
       );

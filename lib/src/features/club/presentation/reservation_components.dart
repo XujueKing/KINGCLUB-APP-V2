@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design_system/king_components.dart';
+import '../../../core/design_system/king_checkout.dart';
 import '../../../core/design_system/king_control_sizes.dart';
 import '../../../core/design_system/king_language.dart';
 import '../../../core/media/cached_media_image.dart';
@@ -26,16 +27,36 @@ String reservationDate(Object? value) {
   return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 }
 
-Widget reservationPanel(Widget child) => Padding(
-  padding: const EdgeInsets.only(bottom: 16),
-  child: Material(
-    color: const Color(0xff202020),
-    borderRadius: BorderRadius.circular(20),
-    child: SizedBox(
-      width: double.infinity,
-      child: Padding(padding: const EdgeInsets.all(20), child: child),
+Widget reservationPanel(Widget child) => KingCheckoutPanel(child: child);
+Widget reservationSummaryHeader({
+  required String store,
+  required String subtitle,
+  String? status,
+}) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    if (status != null) ...[
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFF333027),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(status, style: const TextStyle(color: kingCheckoutAccent)),
+      ),
+      const SizedBox(height: 16),
+    ],
+    Text(
+      store,
+      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
     ),
-  ),
+    if (subtitle.isNotEmpty) ...[
+      const SizedBox(height: 8),
+      Text(subtitle, style: const TextStyle(color: Colors.white70)),
+    ],
+    const SizedBox(height: 8),
+    const Divider(color: Colors.white12),
+  ],
 );
 Widget reservationRow(String label, String value) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -132,11 +153,12 @@ Widget reservationScaffold(
   VoidCallback? onBack,
   List<Widget>? actions,
   Widget? bottom,
+  KingCheckoutFooter? checkoutFooter,
 }) => GestureDetector(
   behavior: HitTestBehavior.translucent,
   onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
   child: Scaffold(
-    backgroundColor: const Color(0xff111111),
+    backgroundColor: kingCheckoutBackground,
     resizeToAvoidBottomInset: false,
     appBar: kingAppBar(
       context: context,
@@ -144,16 +166,19 @@ Widget reservationScaffold(
       leading: onBack == null ? null : KingBackButton(onPressed: onBack),
       actions: actions,
       foregroundColor: Colors.white,
+      backgroundColor: kingCheckoutBackground,
     ),
     body: body,
-    bottomNavigationBar: bottom == null
-        ? null
-        : SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-              child: bottom,
-            ),
-          ),
+    bottomNavigationBar:
+        checkoutFooter ??
+        (bottom == null
+            ? null
+            : SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  child: bottom,
+                ),
+              )),
   ),
 );

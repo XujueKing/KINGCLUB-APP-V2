@@ -13,8 +13,7 @@ class KingclubGeocodingFactory extends GeocodingPlatformFactory {
 }
 
 class KingclubGeocoding extends Geocoding {
-  KingclubGeocoding(GeocodingCreationParams params)
-    : super.implementation(params);
+  KingclubGeocoding(super.params) : super.implementation();
   static const channel = MethodChannel('com.lingmei.kingclub/geocoding');
   static const timeout = Duration(seconds: 8);
 

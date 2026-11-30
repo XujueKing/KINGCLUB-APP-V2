@@ -11,11 +11,13 @@ class TogetherMemberAvatar extends StatelessWidget {
     this.gender = TogetherGender.unspecified,
     this.size = 28,
     this.onTap,
+    this.borderRadius = const BorderRadius.all(Radius.circular(7)),
   });
   final TogetherParticipant? member;
   final TogetherGender gender;
   final double size;
   final VoidCallback? onTap;
+  final BorderRadius borderRadius;
   @override
   Widget build(BuildContext context) {
     final sex = member?.gender != TogetherGender.unspecified && member != null
@@ -72,7 +74,7 @@ class TogetherMemberAvatar extends StatelessWidget {
                     ),
                   )),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: borderRadius,
           child: SizedBox(
             width: size,
             height: size,

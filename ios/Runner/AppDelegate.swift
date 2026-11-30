@@ -56,6 +56,26 @@ import MapKit
         UIApplication.shared.open(url, options: [:]) { opened in result(opened) }
       }
 
+    FlutterMethodChannel(name: "kingclub/activity-share", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      .setMethodCallHandler { call, result in
+        guard call.method == "shareText" else { result(FlutterMethodNotImplemented); return }
+        guard let text = call.arguments as? String, !text.isEmpty,
+          var presenter = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })?.windows
+            .first(where: { $0.isKeyWindow })?.rootViewController
+        else { result(false); return }
+        while let presented = presenter.presentedViewController { presenter = presented }
+        let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if let popover = share.popoverPresentationController {
+          popover.sourceView = presenter.view
+          popover.sourceRect = CGRect(x: presenter.view.bounds.midX,
+                                     y: presenter.view.bounds.maxY, width: 1, height: 1)
+        }
+        presenter.present(share, animated: true)
+        result(true)
+      }
+
     mapPreview = AppleChatMapPreview(messenger: engineBridge.applicationRegistrar.messenger())
     chatMap = AppleChatMapNavigation(messenger: engineBridge.applicationRegistrar.messenger())
     engineBridge.applicationRegistrar.register(

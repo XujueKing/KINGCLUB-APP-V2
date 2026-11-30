@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/design_system/king_input_style.dart';
+import '../../../core/design_system/king_checkout.dart';
+import '../../commerce/presentation/store_home_entry.dart';
 import '../../home/data/home_city_catalog.dart';
 import '../../home/presentation/home_city_page.dart';
 import '../data/reservation_products.dart';
@@ -359,6 +361,7 @@ class _DetailState extends State<ReservationProductDetailPage> {
         MaterialPageRoute(
           builder: (_) => ReservationReceiptPage(
             reservation: Map<String, dynamic>.from(result['reservation']),
+            storeRef: product['storeRef'] as String?,
             call: widget.call,
           ),
         ),
@@ -394,10 +397,7 @@ class _DetailState extends State<ReservationProductDetailPage> {
       }
       return reservationScaffold(
         c,
-        title: reservationText(
-          c,
-          '预订详情|Reservation details|預訂詳情|รายละเอียดการจอง',
-        ),
+        title: reservationText(c, '确认预订|Confirm reservation|確認預訂|ยืนยันการจอง'),
         body: snapshot.hasError
             ? Center(
                 child: Padding(
@@ -417,30 +417,31 @@ class _DetailState extends State<ReservationProductDetailPage> {
             ? const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: EdgeInsets.fromLTRB(
-                  20,
+                  16,
                   12,
-                  20,
+                  16,
                   20 + MediaQuery.viewInsetsOf(c).bottom,
                 ),
                 children: [
-                  reservationImage(product['image'], height: 190),
-                  const SizedBox(height: 20),
-                  Text(
-                    product['title'],
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    product['storeName'],
-                    style: const TextStyle(color: Colors.white60),
-                  ),
-                  const SizedBox(height: 20),
                   reservationPanel(
                     Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        reservationSummaryHeader(
+                          store: product['storeName'],
+                          subtitle: '',
+                        ),
+                        reservationRow(
+                          reservationText(c, '产品|Product|產品|รายการ'),
+                          product['title'],
+                        ),
+                        for (final table in tables.where(
+                          (t) => t['ref'] == _table,
+                        ))
+                          reservationRow(
+                            reservationText(c, '位置|Position|位置|ที่นั่ง'),
+                            table['name'],
+                          ),
                         reservationRow(
                           reservationText(c, '到店时间|Arrival|到店時間|เวลาเข้า'),
                           reservationDate(product['startsAt']),
@@ -451,7 +452,7 @@ class _DetailState extends State<ReservationProductDetailPage> {
                         ),
                         reservationRow(
                           reservationText(c, '定金|Deposit|定金|มัดจำ'),
-                          '${product['currency']} ${reservationMoney(product['depositCents'])}',
+                          '¥${reservationMoney(product['depositCents'])}',
                         ),
                         reservationRow(
                           reservationText(c, '最低消费|Minimum spend|最低消費|ขั้นต่ำ'),
@@ -460,7 +461,7 @@ class _DetailState extends State<ReservationProductDetailPage> {
                                   c,
                                   '无最低消费|None|無最低消費|ไม่มีขั้นต่ำ',
                                 )
-                              : reservationMoney(product['minimumSpendCents']),
+                              : '¥${reservationMoney(product['minimumSpendCents'])}',
                         ),
                       ],
                     ),
@@ -575,10 +576,15 @@ class _DetailState extends State<ReservationProductDetailPage> {
                     ),
                 ],
               ),
-        bottom: product == null
+        checkoutFooter: product == null
             ? null
-            : reservationButton(
-                _busy
+            : KingCheckoutFooter(
+                amountLabel: reservationText(
+                  c,
+                  '应付定金|Deposit due|應付定金|มัดจำที่ต้องชำระ',
+                ),
+                amount: '¥${reservationMoney(product['depositCents'])}',
+                action: _busy
                     ? reservationText(c, '确认中…|Confirming…|確認中…|กำลังยืนยัน…')
                     : reservationText(
                         c,
@@ -586,7 +592,7 @@ class _DetailState extends State<ReservationProductDetailPage> {
                             ? '定金预订暂未开放|Deposit booking unavailable|定金預訂暫未開放|ยังไม่เปิดจองแบบมัดจำ'
                             : '确认免费预订|Confirm free reservation|確認免費預訂|ยืนยันการจองฟรี',
                       ),
-                !_busy && reservationFlag(product['canBook'])
+                onPressed: !_busy && reservationFlag(product['canBook'])
                     ? () => _book(product)
                     : null,
               ),
@@ -599,9 +605,11 @@ class ReservationReceiptPage extends StatefulWidget {
   const ReservationReceiptPage({
     super.key,
     required this.reservation,
+    this.storeRef,
     this.call = callReservationProducts,
   });
   final Map<String, dynamic> reservation;
+  final String? storeRef;
   final ReservationCall call;
   @override
   State<ReservationReceiptPage> createState() => _ReceiptState();
@@ -664,68 +672,94 @@ class _ReceiptState extends State<ReservationReceiptPage> {
   Widget build(BuildContext c) {
     final snap = Map<String, dynamic>.from(_reservation['snapshot']);
     final cancelled = _reservation['status'] == 'cancelled';
+    final arrived = _reservation['status'] == 'arrived';
+    final storeRef = widget.storeRef ?? _reservation['storeRef'] as String?;
+    final deposit = reservationCents(snap['depositCents']);
+    final description = snap['description'] as String? ?? '';
+    final title = snap['title'] as String? ?? '';
+    final table = snap['tableName'] as String;
+    final canCancel =
+        !cancelled &&
+        (reservationFlag(_reservation['canCancel']) ||
+            _reservation['status'] == 'reserved');
     return reservationScaffold(
       c,
       title: reservationText(c, '我的预约|My reservation|我的預約|การจองของฉัน'),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         children: [
           reservationPanel(
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  cancelled ? Icons.event_busy : Icons.event_available,
-                  color: reservationGold,
-                  size: 40,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  reservationText(
+                reservationSummaryHeader(
+                  store: snap['storeName'],
+                  subtitle: title.isEmpty ? table : '$title · $table',
+                  status: reservationText(
                     c,
                     cancelled
                         ? '已取消|Cancelled|已取消|ยกเลิกแล้ว'
-                        : _reservation['status'] == 'arrived'
+                        : arrived
                         ? '已到店|Arrived|已到店|มาถึงร้านแล้ว'
                         : '预约已确认|Reservation confirmed|預約已確認|ยืนยันการจองแล้ว',
                   ),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(snap['storeName'], style: const TextStyle(fontSize: 18)),
-                reservationRow(
-                  reservationText(c, '位置|Position|位置|ที่นั่ง'),
-                  snap['tableName'],
-                ),
-                reservationRow(
-                  reservationText(c, '人数|Guests|人數|จำนวนคน'),
-                  '${_reservation['partySize']}',
                 ),
                 reservationRow(
                   reservationText(c, '到店时间|Arrival|到店時間|เวลาเข้า'),
                   reservationDate(_reservation['startsAt']),
                 ),
                 reservationRow(
-                  reservationText(c, '预订定金|Deposit|預訂定金|มัดจำ'),
-                  '${snap['currency']} ${reservationMoney(snap['depositCents'])}',
+                  reservationText(c, '预订人数|Guests|預訂人數|จำนวนคน'),
+                  '${_reservation['partySize']}',
+                ),
+                reservationRow(
+                  reservationText(
+                    c,
+                    deposit > 0
+                        ? '预订定金|Deposit|預訂定金|มัดจำ'
+                        : '预订费用|Reservation fee|預訂費用|ค่าจอง',
+                  ),
+                  '¥${reservationMoney(snap['depositCents'])}',
                 ),
               ],
             ),
           ),
-          reservationPanel(
-            Text(
-              snap['description'] ?? '',
-              style: const TextStyle(color: Colors.white70, height: 1.6),
+          if (description.trim().isNotEmpty)
+            reservationPanel(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    reservationText(
+                      c,
+                      '预订说明|Reservation information|預訂說明|รายละเอียดการจอง',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    description,
+                    style: const TextStyle(color: Colors.white70, height: 1.6),
+                  ),
+                ],
+              ),
             ),
-          ),
+          if (canCancel && snap['cancelPolicy'] == 'refund_and_release')
+            reservationPanel(
+              Text(
+                reservationText(
+                  c,
+                  '到店前取消会释放位置。|Cancel before arrival to release the position.|到店前取消會釋放位置。|ยกเลิกก่อนมาถึงเพื่อคืนที่นั่ง',
+                ),
+                style: const TextStyle(color: Colors.white70, height: 1.6),
+              ),
+            ),
           if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.redAccent)),
-          if (!cancelled &&
-              (reservationFlag(_reservation['canCancel']) ||
-                  _reservation['status'] == 'reserved'))
+          if (canCancel)
             reservationButton(
               reservationText(
                 c,
@@ -738,6 +772,26 @@ class _ReceiptState extends State<ReservationReceiptPage> {
             ),
         ],
       ),
+      bottom: storeRef == null || storeRef.isEmpty
+          ? null
+          : Row(
+              children: [
+                Expanded(
+                  child: reservationButton(
+                    reservationText(c, '返回|Back|返回|กลับ'),
+                    () => Navigator.of(c).maybePop(),
+                    outline: true,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: reservationButton(
+                    reservationText(c, '查看店铺|View store|查看店鋪|ดูร้าน'),
+                    () => openMemberStore(c, storeRef),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

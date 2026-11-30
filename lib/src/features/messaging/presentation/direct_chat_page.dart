@@ -1,4 +1,9 @@
 import '../../../core/design_system/king_control_sizes.dart';
+import '../../auth/data/auth_repository_provider.dart';
+import '../../club/data/secure_together_play_repository.dart';
+import '../../club/data/together_activity_invite.dart';
+import '../../club/presentation/together_activity_content.dart';
+import '../../club/presentation/together_activity_page.dart';
 
 import 'package:kingclub/src/core/formatters/money.dart';
 
@@ -242,9 +247,22 @@ class _DirectChatPageState extends State<DirectChatPage>
   String? get _realTarget => widget.groupId ?? widget.peerAccount;
   StreamSubscription<Map<String, dynamic>>? _chatEvents;
   final _avatarProfiles = <String, Future<Map<String, dynamic>>>{};
+  final _inviteDetails = <String, Future<TogetherActivityInvite?>>{};
+  late final _activityRepository = SecureTogetherPlayRepository.secure(
+    kingclubApiBaseUrl,
+  );
   String? _peerNickname;
   StreamSubscription<String>? _remarkEvents;
   StreamSubscription<String?>? _relationshipEvents;
+
+  Future<TogetherActivityInvite?> _loadActivityInvite(String ref) async {
+    try {
+      final party = await _activityRepository.detail(ref);
+      return TogetherActivityInvite.fromParty(party);
+    } catch (_) {
+      return null;
+    }
+  }
 
   String get _displayPeerName {
     if (widget.groupId != null) {
@@ -875,6 +893,7 @@ class _DirectChatPageState extends State<DirectChatPage>
     _giftError = null;
     _peerNickname = null;
     _avatarProfiles.clear();
+    _inviteDetails.clear();
     if (!mounted) return;
     setState(() {
       _messages.clear();
@@ -1409,6 +1428,9 @@ class _DirectChatPageState extends State<DirectChatPage>
                     }
                     final messageIndex = _messages.length - 1 - index;
                     final message = _messages[messageIndex];
+                    final activityInvite = message.kind == _FakeMessageKind.text
+                        ? TogetherActivityInvite.fromMessage(message.text)
+                        : null;
                     return RepaintBoundary(
                       key: message.clientMessageId == null
                           ? ObjectKey(message)
@@ -1619,7 +1641,22 @@ class _DirectChatPageState extends State<DirectChatPage>
                           onQuoteTap: message.reply?.available == true
                               ? () => _openReply(message.reply!)
                               : null,
-                          onTap: () => _openMediaPreview(message),
+                          activityInvite: activityInvite,
+                          activityInviteDetails:
+                              activityInvite == null ||
+                                  _chat == null ||
+                                  kingclubApiBaseUrl.isEmpty
+                              ? null
+                              : _inviteDetails.putIfAbsent(
+                                  activityInvite.ref,
+                                  () => _loadActivityInvite(activityInvite.ref),
+                                ),
+                          onTap: activityInvite == null
+                              ? () => _openMediaPreview(message)
+                              : () => openInvitedTogetherActivity(
+                                  context,
+                                  activityInvite.ref,
+                                ),
                         ),
                       ),
                     );
@@ -3867,6 +3904,8 @@ class _MessageRow extends StatelessWidget {
     this.avatar,
     this.imageContent,
     this.timestamp,
+    this.activityInvite,
+    this.activityInviteDetails,
   });
 
   final _FakeMessage message;
@@ -3877,6 +3916,8 @@ class _MessageRow extends StatelessWidget {
   final Widget? imageContent;
   final Widget? avatar;
   final String? timestamp;
+  final TogetherActivityInvite? activityInvite;
+  final Future<TogetherActivityInvite?>? activityInviteDetails;
 
   @override
   Widget build(BuildContext context) {
@@ -3915,8 +3956,10 @@ class _MessageRow extends StatelessWidget {
     final isMedia =
         message.kind == _FakeMessageKind.image ||
         message.kind == _FakeMessageKind.video;
+    final invite = activityInvite;
     final isVisualCard =
         isMedia ||
+        invite != null ||
         message.location != null ||
         message.kind == _FakeMessageKind.goldCoin ||
         message.kind == _FakeMessageKind.redPacket ||
@@ -3992,7 +4035,9 @@ class _MessageRow extends StatelessWidget {
                           ),
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: invite != null && message.mine
+                              ? CrossAxisAlignment.end
+                              : CrossAxisAlignment.start,
                           children: [
                             if (message.quoted != null) ...[
                               GestureDetector(
@@ -4013,7 +4058,47 @@ class _MessageRow extends StatelessWidget {
                               ),
                               const SizedBox(height: 5),
                             ],
-                            imageContent ?? _MessageContent(message: message),
+                            if (invite != null) ...[
+                              if (invite.note.isNotEmpty)
+                                Align(
+                                  alignment: message.mine
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: message.mine
+                                          ? const Color(0xFF27B561)
+                                          : const Color(0xFF2C2C2C),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      invite.note,
+                                      style: legacyChatBodyTextStyle.copyWith(
+                                        color: message.mine
+                                            ? const Color(0xFF111111)
+                                            : Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              FutureBuilder<TogetherActivityInvite?>(
+                                future: activityInviteDetails,
+                                builder: (context, snapshot) =>
+                                    TogetherActivityInviteCard(
+                                      invitation: snapshot.data ?? invite,
+                                      showAction: true,
+                                      loadingArtwork:
+                                          snapshot.connectionState ==
+                                          ConnectionState.waiting,
+                                    ),
+                              ),
+                            ] else
+                              imageContent ?? _MessageContent(message: message),
                           ],
                         ),
                       ),

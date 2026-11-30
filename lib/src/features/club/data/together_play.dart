@@ -85,6 +85,7 @@ class TogetherParty {
     required this.feeMode,
     required this.priceMinor,
     required this.state,
+    this.activityEnded = false,
     required this.description,
     required this.rules,
     this.backgroundUrl,
@@ -131,6 +132,7 @@ class TogetherParty {
   final DateTime startsAt, endsAt;
   final bool merchantHost;
   final bool collaboratorHost;
+  final bool activityEnded;
   String get publisherLabel => merchantHost
       ? '商家'
       : collaboratorHost
@@ -197,6 +199,7 @@ class TogetherParty {
     feeMode: feeMode,
     priceMinor: priceMinor,
     state: state,
+    activityEnded: activityEnded,
     description: description,
     rules: rules,
     backgroundUrl: backgroundUrl,
@@ -233,6 +236,7 @@ class TogetherParty {
 
   /// Confirmed participation; pending payment is never an admission ticket.
   bool get hasAdmissionTicket => state == TogetherJoinState.joined;
+  bool get hasEnded => activityEnded || state == TogetherJoinState.closed;
   bool get hasAssignedTable =>
       hasAdmissionTicket &&
       assignedTable != null &&

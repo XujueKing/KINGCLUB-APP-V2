@@ -86,6 +86,8 @@ app.*.map.json
 /recordings/
 
 # Local scratch files, caches and distributable builds.
+/docs/features/club/feature_together_play/2026-10-26-today/registration.css
+/docs/features/club/feature_together_play/2026-10-26-today/registration.js
 /tmp/
 /temp/
 /.cache/

@@ -77,10 +77,11 @@ void main() {
           contractRef: terms()['ref'],
           call: (p) async {
             calls.add(p);
-            if (p['action'] == 'detail')
+            if (p['action'] == 'detail') {
               return {
                 'items': [terms()],
               };
+            }
             if (++attempts == 1) throw StateError('Temporary failure');
             return {
               'items': [

@@ -32,8 +32,6 @@ void main() {
     '/me/settings/payment-security',
     '/me/settings/delete-account',
     '/me/assets',
-    '/commerce/orders',
-    '/commerce/orders/detail?orderRef=fixture',
     '/commerce/payment', // Deliberately no typed extra.
     '/club/aa/positioning-card',
     '/club/parties/create?date=2026-09-29',
@@ -55,7 +53,10 @@ void main() {
     for (final path in [
       '/home',
       '/club/aa',
+      '/club/my-activity-reservations',
       '/club/parties',
+      '/commerce/orders',
+      '/commerce/orders/detail',
       '/me/settings',
       '/auth/mobile',
       '/messages/contacts',

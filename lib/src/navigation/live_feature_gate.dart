@@ -24,9 +24,7 @@ UnavailableLiveFeature? unavailableLiveFeature(
     return UnavailableLiveFeature.accountDeletion;
   }
   if (path == '/me/assets') return UnavailableLiveFeature.assets;
-  if (path == '/commerce/orders' ||
-      path.startsWith('/commerce/orders/') ||
-      path == '/commerce/payment') {
+  if (path == '/commerce/payment') {
     return UnavailableLiveFeature.orders;
   }
   // Landing pages use the real Together catalog and personal publication flow.

@@ -64,18 +64,20 @@ void main() {
         MessagingRepository(
           account: 'me',
           call: (id, params) async {
-            if (id == 'K260913000615')
+            if (id == 'K260913000615') {
               return {
                 'version': 1,
                 'groups': [original.toJson()],
               };
-            if (id == 'K260913000608')
+            }
+            if (id == 'K260913000608') {
               return {
                 'items': [
                   {'peer': 'keep'},
                 ],
                 'hasMore': false,
               };
+            }
             expect(id, 'K260913000616');
             saves++;
             expect((params['groups'] as List).single['members'], ['keep']);
@@ -117,11 +119,12 @@ void main() {
         MessagingRepository(
           account: 'me',
           call: (id, params) async {
-            if (id == 'K260913000615')
+            if (id == 'K260913000615') {
               return {
                 'version': 1,
                 'groups': [group.toJson()],
               };
+            }
             expect(id, 'K260913000616');
             expect(params['groups'], isEmpty);
             requests.add(params);
