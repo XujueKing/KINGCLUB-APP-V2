@@ -5,6 +5,8 @@ import 'package:kingclub/src/core/design_system/king_localizations.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
 import 'package:kingclub/src/features/club/data/friday_invitation_review_bookings.dart';
 import 'package:kingclub/src/features/club/data/together_feed.dart';
+import 'package:kingclub/src/features/club/data/together_activity_invite.dart';
+import 'package:kingclub/src/features/club/presentation/together_activity_content.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_read_history.dart';
 import 'package:kingclub/src/features/club/presentation/member_activity_records_page.dart';
@@ -132,6 +134,98 @@ Future<void> mount(
 }
 
 void main() {
+  testWidgets('theme activities share the layout with their own content', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (ref, theme, intro, rules, member) in [
+      ('music', '周五卡颜音乐局', '现场乐队与点歌', '请在演出开始前签到', '音乐局会员'),
+      ('halloween', '万圣节交友奇遇夜', '装扮巡游与互动游戏', '可以穿主题装扮入场', '万圣节会员'),
+    ]) {
+      final party = old.fixture(
+        ref: ref,
+        theme: theme,
+        description: intro,
+        rules: rules,
+        state: TogetherJoinState.joined,
+        participants: [TogetherParticipant(name: member)],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KingTheme.dark,
+          home: TogetherActivityPage(
+            key: ValueKey(ref),
+            party: party,
+            repository: Feed(),
+            onJoin: (_) async {},
+            onAdmission: (_) async {},
+            onViewed: () {},
+            initialReadComplete: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('活动介绍'), findsOneWidget);
+      expect(find.text(intro), findsNWidgets(2));
+      expect(find.text('参加须知'), findsOneWidget);
+      expect(find.text(rules), findsOneWidget);
+      expect(find.text('星期五 10月2日'), findsNWidgets(2));
+      expect(find.text('已报名'), findsOneWidget);
+      expect(find.bySemanticsLabel(member), findsOneWidget);
+      expect(find.text('配桌规则'), findsNothing);
+      expect(find.bySemanticsLabel('邀请新成员'), findsOneWidget);
+    }
+    final invite = find.bySemanticsLabel('邀请新成员');
+    await tester.ensureVisible(invite);
+    await tester.tap(invite);
+    await tester.pumpAndSettle();
+    for (final label in ['Kingclub好友', '微信好友', '朋友圈', '复制链接', '意见反馈', '更多']) {
+      expect(find.text(label), findsOneWidget);
+    }
+  });
+
+  testWidgets(
+    'shared card crops the top of the activity cover and keeps two single-line fields',
+    (tester) async {
+      const cover = 'assets/legacy/home/legacy_poster_handsome.webp';
+      final party = old.fixture(
+        theme: '99元周五卡颜派对',
+        storeName: 'KINGCLUB 湖南工大店',
+        posterUrl: 'assets/legacy/home/legacy_poster_party.webp',
+        posterUrls: [cover],
+      );
+      final invite = TogetherActivityInvite.fromParty(party);
+      expect(invite.artwork, party.detailPosters.first);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 168,
+                child: TogetherActivityInviteCard(invitation: invite),
+              ),
+            ),
+          ),
+        ),
+      );
+      final time = tester.widget<Text>(find.text('10月2日 21:00–次日02:00'));
+      final address = tester.widget<Text>(find.text('KINGCLUB湖南工大店'));
+      expect(time.maxLines, 1);
+      expect(address.maxLines, 1);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              widget.alignment == Alignment.topCenter &&
+              (widget.image as AssetImage).assetName == cover,
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'activity reservations and consumption use member bookings only',
     (tester) async {

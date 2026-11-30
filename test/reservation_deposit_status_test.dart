@@ -172,7 +172,7 @@ void main() {
         await t.tap(find.text('核对原单'));
         await t.pumpAndSettle();
         expect(find.text('预约已确认'), findsOneWidget);
-        expect(find.text('CNY 1,200.00'), findsOneWidget);
+        expect(find.text('¥1,200.00'), findsOneWidget);
         expect(find.text('定金已退回'), findsNothing);
       }
       expect(calls.length, 2);

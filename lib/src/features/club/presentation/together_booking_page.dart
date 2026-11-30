@@ -12,9 +12,12 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../auth/domain/auth_repository.dart';
+import '../../../core/design_system/king_checkout.dart';
+import '../../../core/design_system/king_components.dart';
 import '../data/secure_together_play_repository.dart';
 import '../data/together_play.dart';
-import 'legacy_club_components.dart';
+import 'reservation_components.dart';
+import 'together_play_page.dart' show togetherTimeRange;
 import 'together_ticket_page.dart';
 import 'together_seat_picker.dart';
 
@@ -303,178 +306,196 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
   }
 
   String money(int amount) => '¥${moneyAmount((amount / 100))}';
+
   @override
-  Widget build(BuildContext context) => LegacyClubScaffold(
-    title: '确认报名',
-    showMockLabel: false,
-    onBack: () => Navigator.pop(context),
-    child: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          widget.party.theme,
-          style: const TextStyle(color: legacyGold, fontSize: 22),
-        ),
-        const SizedBox(height: 12),
-        Text(widget.party.storeName, style: const TextStyle(color: legacyGold)),
-        if (seatChoice != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              seatChoice!.tableRef == null
-                  ? '系统随机分配座位'
-                  : '自选座位 · ${widget.party.tables.firstWhere((t) => t.ref == seatChoice!.tableRef).name}',
-              style: const TextStyle(color: Colors.white70),
+  Widget build(BuildContext context) {
+    final party = widget.party;
+    final b = booking;
+    final pending = b?.status == 'pending';
+    final coins = int.tryParse(coinsInput.text) ?? 0;
+    final amount = b == null
+        ? 0
+        : (b.payableMinor - (coupon?.discountMinor ?? 0) - coins * 10).clamp(
+            0,
+            b.payableMinor,
+          );
+    return Scaffold(
+      backgroundColor: kingCheckoutBackground,
+      appBar: kingAppBar(
+        context: context,
+        title: const Text('确认报名'),
+        backgroundColor: kingCheckoutBackground,
+        foregroundColor: Colors.white,
+        leading: KingBackButton(onPressed: () => Navigator.pop(context)),
+      ),
+      bottomNavigationBar: pending
+          ? KingCheckoutFooter(
+              amountLabel: '抵扣后应付',
+              amount: money(amount),
+              action: uncertain
+                  ? '核对原付款结果'
+                  : b!.payableMinor == 0
+                  ? '确认免费报名'
+                  : '确认付款',
+              onPressed: busy ? null : _pay,
+            )
+          : null,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        children: [
+          KingCheckoutPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  party.storeName,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                reservationRow('活动', party.theme),
+                reservationRow('活动时间', togetherTimeRange(party)),
+                if (seatChoice case final choice?)
+                  reservationRow(
+                    '位置',
+                    choice.tableRef == null
+                        ? '系统随机分配座位'
+                        : '自选座位 · ${party.tables.firstWhere((t) => t.ref == choice.tableRef).name}',
+                  ),
+                if (party.tables.isNotEmpty && pending && !uncertain)
+                  TextButton(
+                    onPressed: busy ? null : _changeSeat,
+                    child: const Text('重新选择座位'),
+                  ),
+                if (b != null) ...[
+                  const Divider(color: Colors.white12),
+                  reservationRow('入场费用', money(b.basePriceMinor)),
+                  if (b.ageSurchargeMinor > 0)
+                    reservationRow('年龄附加费', money(b.ageSurchargeMinor)),
+                  if (b.ageSurchargeMinor > 0 ||
+                      coupons.isNotEmpty ||
+                      party.allowCoins)
+                    reservationRow('优惠前应付', money(b.payableMinor)),
+                ],
+              ],
             ),
           ),
-        if (widget.party.tables.isNotEmpty &&
-            booking?.status == 'pending' &&
-            !uncertain)
-          TextButton(
-            onPressed: busy ? null : _changeSeat,
-            child: const Text('重新选择座位'),
-          ),
-        const SizedBox(height: 24),
-        if (busy)
-          const Center(child: CircularProgressIndicator(color: legacyGold)),
-        if (error != null)
-          TextButton(
-            onPressed: busy
-                ? null
-                : (booking?.status == 'paying'
-                      ? () => _checkWechat()
-                      : (uncertain ? _pay : _prepare)),
-            child: Text('$error · 重试'),
-          ),
-        if (booking case final b?) ...[
-          Text(
-            '入场费用 ${money(b.basePriceMinor)}',
-            style: const TextStyle(color: legacyGold),
-          ),
-          if (b.ageSurchargeMinor > 0)
-            Text(
-              '年龄附加费 ${money(b.ageSurchargeMinor)}',
-              style: const TextStyle(color: legacyGold),
+          if (busy) const LinearProgressIndicator(color: kingCheckoutAccent),
+          if (error != null)
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : (b?.status == 'paying'
+                        ? () => _checkWechat()
+                        : (uncertain ? _pay : _prepare)),
+              child: Text('$error · 重试'),
             ),
-          const SizedBox(height: 16),
-          Text(
-            '优惠前应付 ${money(b.payableMinor)}',
-            style: const TextStyle(color: legacyGold, fontSize: 22),
-          ),
-          const SizedBox(height: 24),
-          if (b.status == 'paid')
-            FilledButton(
-              onPressed: () => Navigator.of(context).push<void>(
+          if (b?.status == 'paid')
+            reservationButton(
+              '查看入场券',
+              () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => TogetherTicketPage(
-                    party: widget.party,
+                    party: party,
                     removalRepository: widget.repository,
-                    reload: () => widget.repository.admission(widget.party.ref),
+                    reload: () => widget.repository.admission(party.ref),
                   ),
                 ),
               ),
-              child: const Text('查看入场券'),
             )
-          else if (b.status == 'paying') ...[
-            const Text(
-              '正在核对微信付款，名额和选用权益暂时保留。',
-              style: TextStyle(color: legacyGold),
-            ),
-            FilledButton(
-              onPressed: busy ? null : () => _checkWechat(),
-              child: const Text('查询付款结果'),
-            ),
+          else if (b?.status == 'paying') ...[
+            const Text('正在核对微信付款，名额和选用权益暂时保留。'),
+            const SizedBox(height: 12),
+            reservationButton('查询付款结果', busy ? null : () => _checkWechat()),
             TextButton(
               onPressed: busy ? null : () => _checkWechat(cancel: true),
               child: const Text('取消本次微信付款'),
             ),
-          ] else if (b.status == 'pending') ...[
-            Text(
-              uncertain ? '付款结果待确认，请核对原单。' : '待付款，尚未扣款或占位。',
-              style: const TextStyle(color: legacyGold),
-            ),
-            const SizedBox(height: 12),
-            if (coupons.isNotEmpty)
-              DropdownButton<String>(
-                value: coupon?.ref ?? '',
-                dropdownColor: Colors.black,
-                style: const TextStyle(color: legacyGold),
-                isExpanded: true,
-                onChanged: busy || uncertain
-                    ? null
-                    : (v) => setState(
-                        () => coupon = v == ''
-                            ? null
-                            : coupons.firstWhere((c) => c.ref == v),
+          ] else if (pending) ...[
+            if (amount > 0 || uncertain)
+              KingCheckoutPanel(child: _paymentMethod()),
+            if (coupons.isNotEmpty || party.allowCoins)
+              KingCheckoutPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (coupons.isNotEmpty) _couponPicker(),
+                    if (party.allowCoins)
+                      TextField(
+                        controller: coinsInput,
+                        enabled: !busy && !uncertain,
+                        onChanged: (_) => setState(() {}),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '使用金币（10金币抵1元）',
+                        ),
                       ),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('不使用商家券')),
-                  for (final c in coupons)
-                    DropdownMenuItem(
-                      value: c.ref,
-                      child: Text(
-                        '${c.name} · 抵${money(c.discountMinor)}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-              ),
-            DropdownButton<String>(
-              value: method,
-              dropdownColor: Colors.black,
-              style: const TextStyle(color: legacyGold),
-              onChanged: busy || uncertain
-                  ? null
-                  : (v) => setState(() => method = v!),
-              items: [
-                if (_wechatAvailable)
-                  const DropdownMenuItem(value: 'wechat', child: Text('微信支付')),
-                const DropdownMenuItem(
-                  value: 'store_balance',
-                  child: Text('本店储值（本金及可用赠送额）'),
-                ),
-                const DropdownMenuItem(
-                  value: 'platform_cash',
-                  child: Text('APP余额'),
-                ),
-              ],
-            ),
-            if (widget.party.allowCoins)
-              TextField(
-                controller: coinsInput,
-                enabled: !busy && !uncertain,
-                onChanged: (_) => setState(() {}),
-                keyboardType: TextInputType.number,
-                style: const TextStyle(color: legacyGold),
-                decoration: const InputDecoration(
-                  labelText: '使用金币（活动允许时，10金币抵1元）',
+                  ],
                 ),
               ),
-            const SizedBox(height: 16),
             Text(
-              '抵扣后应付 ${money((b.payableMinor - (coupon?.discountMinor ?? 0) - ((int.tryParse(coinsInput.text) ?? 0) * 10)).clamp(0, b.payableMinor))}',
-              style: const TextStyle(color: legacyGold, fontSize: 20),
+              uncertain
+                  ? '付款结果待确认，请核对原操作，勿更换支付方式重复付款。'
+                  : b!.payableMinor == 0
+                  ? '确认后提交免费报名。'
+                  : '待付款，尚未扣款或占位。',
+              style: const TextStyle(color: Colors.white70, height: 1.5),
             ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: busy ? null : _pay,
-              child: Text(
-                uncertain
-                    ? '核对原付款结果'
-                    : b.payableMinor == 0
-                    ? '确认免费报名'
-                    : '确认付款',
+            if (party.rules.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                party.rules,
+                style: const TextStyle(color: Colors.white60, height: 1.5),
               ),
-            ),
-            if (uncertain)
-              const Text(
-                '付款结果待确认，请核对原操作，勿更换支付方式重复付款。',
-                style: TextStyle(color: legacyGold),
-              ),
-          ] else
-            const Text('该报名已取消或退款。', style: TextStyle(color: legacyGold)),
+            ],
+          ] else if (b != null)
+            const Text('该报名已取消或退款。'),
         ],
+      ),
+    );
+  }
+
+  Widget _paymentMethod() => DropdownButtonHideUnderline(
+    child: DropdownButton<String>(
+      value: method,
+      isExpanded: true,
+      dropdownColor: kingCheckoutSurface,
+      icon: const Icon(Icons.chevron_right, color: kingCheckoutAccent),
+      onChanged: busy || uncertain ? null : (v) => setState(() => method = v!),
+      items: [
+        if (_wechatAvailable)
+          const DropdownMenuItem(value: 'wechat', child: Text('微信支付')),
+        const DropdownMenuItem(
+          value: 'store_balance',
+          child: Text('本店储值（本金及可用赠送额）'),
+        ),
+        const DropdownMenuItem(value: 'platform_cash', child: Text('APP余额')),
       ],
     ),
+  );
+
+  Widget _couponPicker() => DropdownButton<String>(
+    value: coupon?.ref ?? '',
+    isExpanded: true,
+    dropdownColor: kingCheckoutSurface,
+    onChanged: busy || uncertain
+        ? null
+        : (v) => setState(
+            () =>
+                coupon = v == '' ? null : coupons.firstWhere((c) => c.ref == v),
+          ),
+    items: [
+      const DropdownMenuItem(value: '', child: Text('不使用商家券')),
+      for (final c in coupons)
+        DropdownMenuItem(
+          value: c.ref,
+          child: Text(
+            '${c.name} · 抵${money(c.discountMinor)}',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+    ],
   );
 }

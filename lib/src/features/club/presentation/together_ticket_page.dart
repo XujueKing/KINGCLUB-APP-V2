@@ -142,17 +142,6 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
   Widget build(BuildContext context) {
     final party = _party;
     final unit = MediaQuery.sizeOf(context).width / 750;
-    final safeTop = MediaQuery.paddingOf(context).top;
-    final cardTop = (130 * unit).clamp(safeTop, double.infinity) + 89 * unit;
-    TextStyle style(double size, [Color color = legacyGold]) =>
-        togetherLegacyDateStyle(size * unit, color).copyWith(
-          height: 40 / 28,
-          fontFamily: Typography.material2021(
-            platform: Theme.of(context).platform,
-          ).white.bodyMedium?.fontFamily,
-        );
-    Widget line(String text, {Key? key}) =>
-        Text(text, key: key, textAlign: TextAlign.center, style: style(28));
     final columns = (party.capacity + 1) ~/ 2;
     final code = party.admissionCode;
     final codeAvailable =
@@ -178,6 +167,95 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
         : _refreshFailed
         ? '入场码暂未更新'
         : '入场码暂不可用';
+    return TogetherPositioningCard(
+      tableName: party.hasAssignedTable ? party.assignedTable : null,
+      time:
+          '${party.startsAt.year}-${togetherCardTimeRange(party).replaceFirst('.', '-')}',
+      title: party.theme,
+      rules: party.rules,
+      storeName: party.storeName,
+      storeLogo: TogetherStoreLogo(party: party, size: 34 * unit),
+      ticketNumber: party.ticketNumber,
+      code: codeAvailable ? code : null,
+      codeStatus: codeStatus,
+      onReloadCode:
+          _refreshFailed &&
+              !_covered &&
+              !_expired &&
+              !_codeExpired &&
+              !_checking
+          ? _refresh
+          : null,
+      participants: columns == 0
+          ? null
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: (columns * 74 - 4) * unit,
+                child: TogetherParticipants(
+                  party: party,
+                  showCount: false,
+                  seatSize: 70 * unit,
+                  seatGap: 4 * unit,
+                  iconHeight: 38 * unit,
+                ),
+              ),
+            ),
+      onParticipants: widget.removalRepository == null
+          ? null
+          : () async {
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => TogetherRemovalPage(
+                    partyRef: party.ref,
+                    repository: widget.removalRepository!,
+                  ),
+                ),
+              );
+              if (mounted) await _refresh();
+            },
+    );
+  }
+}
+
+class TogetherPositioningCard extends StatelessWidget {
+  const TogetherPositioningCard({
+    super.key,
+    required this.tableName,
+    required this.time,
+    required this.title,
+    required this.storeName,
+    required this.storeLogo,
+    this.rules = '',
+    this.ticketNumber,
+    this.code,
+    this.codeStatus,
+    this.onReloadCode,
+    this.participants,
+    this.onParticipants,
+  });
+
+  final String? tableName, ticketNumber, code, codeStatus;
+  final String time, title, storeName, rules;
+  final Widget storeLogo;
+  final Widget? participants;
+  final VoidCallback? onReloadCode, onParticipants;
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = MediaQuery.sizeOf(context).width / 750;
+    final activeCode = code;
+    final safeTop = MediaQuery.paddingOf(context).top;
+    final cardTop = (130 * unit).clamp(safeTop, double.infinity) + 89 * unit;
+    TextStyle style(double size, [Color color = legacyGold]) =>
+        togetherLegacyDateStyle(size * unit, color).copyWith(
+          height: 40 / 28,
+          fontFamily: Typography.material2021(
+            platform: Theme.of(context).platform,
+          ).white.bodyMedium?.fontFamily,
+        );
+    Widget line(String text, {Key? key}) =>
+        Text(text, key: key, textAlign: TextAlign.center, style: style(28));
     return Scaffold(
       backgroundColor: const Color(0xFF12020C),
       body: DecoratedBox(
@@ -224,18 +302,15 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                party.hasAssignedTable
-                                    ? party.assignedTable!
-                                    : '待分配',
+                                tableName ?? '待分配',
                                 key: const ValueKey('together-ticket-table'),
                                 style: TextStyle(
-                                  fontFamily: party.hasAssignedTable
+                                  fontFamily: tableName != null
                                       ? 'AaRuizhi'
                                       : null,
                                   color: Colors.white,
                                   fontSize:
-                                      (party.hasAssignedTable ? 110 : 40) *
-                                      unit,
+                                      (tableName != null ? 110 : 40) * unit,
                                   height: .8,
                                 ),
                               ),
@@ -243,24 +318,9 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                           ),
                           SizedBox(height: 20 * unit),
                           line('POSITIONING CARD'),
-                          line(
-                            '${party.startsAt.year}-${togetherCardTimeRange(party).replaceFirst('.', '-')}',
-                          ),
+                          line(time),
                           SizedBox(height: 30 * unit),
-                          if (columns > 0)
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: SizedBox(
-                                width: (columns * 74 - 4) * unit,
-                                child: TogetherParticipants(
-                                  party: party,
-                                  showCount: false,
-                                  seatSize: 70 * unit,
-                                  seatGap: 4 * unit,
-                                  iconHeight: 38 * unit,
-                                ),
-                              ),
-                            ),
+                          ?participants,
                           SizedBox(height: 50 * unit),
                           Container(
                             key: const ValueKey('together-ticket-qr-frame'),
@@ -268,9 +328,9 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                             height: 440 * unit,
                             color: Colors.white,
                             padding: EdgeInsets.all(46 * unit),
-                            child: codeAvailable
+                            child: activeCode != null
                                 ? QrImageView(
-                                    data: code,
+                                    data: activeCode,
                                     padding: EdgeInsets.zero,
                                     errorCorrectionLevel: QrErrorCorrectLevel.H,
                                     backgroundColor: Colors.white,
@@ -280,27 +340,23 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                                     embeddedImageStyle: QrEmbeddedImageStyle(
                                       size: Size(84 * unit, 84 * unit),
                                     ),
-                                    semanticsLabel: '${party.theme}入场二维码',
+                                    semanticsLabel: '$title入场二维码',
                                   )
                                 : Center(
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          codeStatus,
+                                          codeStatus ?? '入场码暂不可用',
                                           textAlign: TextAlign.center,
                                           style: style(
                                             30,
                                             const Color(0xFF5A1E80),
                                           ),
                                         ),
-                                        if (_refreshFailed &&
-                                            !_covered &&
-                                            !_expired &&
-                                            !_codeExpired &&
-                                            !_checking)
+                                        if (onReloadCode != null)
                                           TextButton(
-                                            onPressed: _refresh,
+                                            onPressed: onReloadCode,
                                             child: const Text('重新加载'),
                                           ),
                                       ],
@@ -308,34 +364,27 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                                   ),
                           ),
                           SizedBox(height: 10 * unit),
-                          if (party.ticketNumber?.isNotEmpty == true)
-                            line(party.ticketNumber!),
-                          line(party.theme),
+                          if (ticketNumber?.isNotEmpty == true)
+                            line(ticketNumber!),
+                          line(title),
                           Row(
                             key: const ValueKey('together-ticket-store'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              TogetherStoreLogo(party: party, size: 34 * unit),
+                              SizedBox.square(
+                                dimension: 34 * unit,
+                                child: storeLogo,
+                              ),
                               SizedBox(width: 8 * unit),
-                              Flexible(child: line(party.storeName)),
+                              Flexible(child: line(storeName)),
                             ],
                           ),
                         ],
                       ),
                     ),
-                    if (widget.removalRepository != null)
+                    if (onParticipants != null)
                       TextButton(
-                        onPressed: () async {
-                          await Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => TogetherRemovalPage(
-                                partyRef: party.ref,
-                                repository: widget.removalRepository!,
-                              ),
-                            ),
-                          );
-                          if (mounted) await _refresh();
-                        },
+                        onPressed: onParticipants,
                         child: const Text('查看本场参加者'),
                       ),
                     Container(
@@ -343,25 +392,27 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                       margin: EdgeInsets.symmetric(vertical: 40 * unit),
                       child: DefaultTextStyle(
                         style: style(26, const Color(0x99C9B69E)),
-                        child: const Column(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Padding(
+                            const Padding(
                               padding: EdgeInsets.symmetric(vertical: 3),
                               child: Text('入场须知'),
                             ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(vertical: 3),
-                              child: Text('1、请衣着整洁、文明礼貌，尊重同桌。'),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(vertical: 3),
-                              child: Text('2、票券权益以活动说明为准，额外消费另付。'),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(vertical: 3),
-                              child: Text('3、请按活动时间出示入场码，过期作废。'),
-                            ),
+                            for (final notice
+                                in rules.trim().isNotEmpty
+                                    ? [rules]
+                                    : const [
+                                        '1、请衣着整洁、文明礼貌，尊重同桌。',
+                                        '2、票券权益以活动说明为准，额外消费另付。',
+                                        '3、请按活动时间出示入场码，过期作废。',
+                                      ])
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 3,
+                                ),
+                                child: Text(notice),
+                              ),
                           ],
                         ),
                       ),

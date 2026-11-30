@@ -9,8 +9,7 @@ import '../data/friday_invitation_review_bookings.dart';
 
 bool showFridayInvitationReview(String title) =>
     fridayInvitationReviewEnabled &&
-    title.contains('周五') &&
-    title.contains('卡颜');
+    title.trim() == fridayInvitationReviewTitle;
 
 const _panel = Color(0xFF262225);
 const _gold = Color(0xFFD5B89A);

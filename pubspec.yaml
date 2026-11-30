@@ -144,6 +144,8 @@ flutter:
     - assets/legacy/aa/
     - assets/club/registration-avatars.webp
     - assets/club/registration-avatars-next.webp
+    - assets/club/share-wechat.png
+    - assets/club/share-moments.png
     - assets/club/calendar.svg
     - assets/club/king-wordmark.svg
     - assets/legacy/aa/man.png

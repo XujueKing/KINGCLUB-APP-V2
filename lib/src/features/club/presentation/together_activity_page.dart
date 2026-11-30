@@ -10,9 +10,10 @@ import 'legacy_club_components.dart';
 import 'together_play_page.dart';
 import 'together_removal_page.dart';
 import 'together_activity_close.dart';
+import 'together_activity_content.dart';
+import 'together_activity_sharing.dart' as activity_sharing;
 import 'together_booking_page.dart';
 import 'together_invitation_review.dart';
-import 'together_seat_cards.dart';
 import 'together_seat_picker.dart';
 import 'together_ticket_page.dart';
 import '../data/secure_together_play_repository.dart';
@@ -544,7 +545,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       blurFooter: false,
       kickerLabel: _invitationReview
           ? fridayInvitationReviewLabel(_reviewWeek)
-          : null,
+          : togetherActivityDateLabel(_party.startsAt),
       actionLabel: _invitationReview
           ? (reviewRegistered ? '已报名' : '报名')
           : switch (_party.actionState) {
@@ -657,26 +658,6 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (_invitationReview) ...[
-                                TogetherInvitationReview(
-                                  title: _party.theme,
-                                  week: _reviewWeek,
-                                  registered: _reviewRegisteredWeeks.contains(
-                                    _reviewWeek,
-                                  ),
-                                  registrantAvatar: widget.viewerAvatar,
-                                ),
-                                const SizedBox(height: 26),
-                                const Text(
-                                  '活动介绍',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
                               if (!_invitationReview &&
                                   !_party.displaysStoreBranding) ...[
                                 ListTile(
@@ -697,18 +678,35 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                                 const SizedBox(height: 12),
                               ],
+                              if (_invitationReview)
+                                TogetherInvitationReview(
+                                  title: _party.theme,
+                                  week: _reviewWeek,
+                                  registered: _reviewRegisteredWeeks.contains(
+                                    _reviewWeek,
+                                  ),
+                                  registrantAvatar: widget.viewerAvatar,
+                                )
+                              else
+                                TogetherPublicRoster(
+                                  party: _party,
+                                  onInvite: _loaded
+                                      ? () => activity_sharing
+                                            .showLiveActivityInvitation(
+                                              context,
+                                              _party,
+                                            )
+                                      : null,
+                                ),
+                              if (_party.description.trim().isNotEmpty) ...[
+                                const SizedBox(height: 26),
+                                TogetherActivitySection(
+                                  title: '活动介绍',
+                                  content: _party.description,
+                                ),
+                              ],
                               if (!_invitationReview &&
                                   _party.tables.isNotEmpty) ...[
-                                const Text(
-                                  '活动卡座',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                TogetherSeatCards(party: _party),
                                 if (!_party.hasEnded &&
                                     _party.hasAdmissionTicket &&
                                     widget.repository
@@ -760,7 +758,6 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                         ),
                                       ),
                                     ),
-                                const SizedBox(height: 20),
                               ],
                               if (!_invitationReview &&
                                   widget.repository
@@ -781,14 +778,6 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   },
                                   child: const Text('查看本场参加者'),
                                 ),
-                              Text(
-                                _party.description,
-                                style: const TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 16,
-                                  height: 1.8,
-                                ),
-                              ),
                               const SizedBox(height: 26),
                               Text(
                                 _invitationReview
@@ -818,45 +807,20 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                     ),
                                   ),
                                 ),
-                              const SizedBox(height: 26),
-                              const Text(
-                                '参加须知',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w600,
+                              if (_party.rules.trim().isNotEmpty) ...[
+                                const SizedBox(height: 26),
+                                TogetherActivitySection(
+                                  title: '参加须知',
+                                  content: _party.rules,
                                 ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _party.rules.isEmpty
-                                    ? '请按时到场，文明参与。购买前请核对本场费用和参加要求。'
-                                    : _party.rules,
-                                style: const TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 15,
-                                  height: 1.8,
-                                ),
-                              ),
+                              ],
                               if (_invitationReview) ...[
                                 const SizedBox(height: 26),
-                                const Text(
-                                  '配桌规则',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  '周四集中随机配桌，每桌 5 男 5 女。\n'
-                                  '周五北京时间 12:00 在「我的订单」公布本人卡座、同桌头像和入场二维码。',
-                                  style: TextStyle(
-                                    color: Colors.white60,
-                                    fontSize: 15,
-                                    height: 1.8,
-                                  ),
+                                const TogetherActivitySection(
+                                  title: '配桌规则',
+                                  content:
+                                      '周四集中随机配桌，每桌 5 男 5 女。\n'
+                                      '周五北京时间 12:00 在「我的订单」公布本人卡座、同桌头像和入场二维码。',
                                 ),
                               ],
                             ],

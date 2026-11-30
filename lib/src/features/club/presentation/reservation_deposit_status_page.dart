@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../commerce/presentation/store_home_entry.dart';
 import '../data/reservation_deposits.dart';
 import '../data/reservation_products.dart';
 import 'reservation_components.dart';
@@ -157,9 +158,17 @@ class _DepositStatusState extends State<ReservationDepositStatusPage>
     final snap = _data == null
         ? const <String, dynamic>{}
         : Map<String, dynamic>.from(_data!['snapshot']);
+    final reserved = _data?['status'] == 'reserved';
+    final arrived = _data?['status'] == 'arrived';
+    final storeRef = _data?['storeRef'] as String?;
     return reservationScaffold(
       c,
-      title: reservationText(c, '预约定金|Reservation deposit|預約定金|มัดจำการจอง'),
+      title: reservationText(
+        c,
+        reserved || arrived
+            ? '我的预约|My reservation|我的預約|การจองของฉัน'
+            : '预约定金|Reservation deposit|預約定金|มัดจำการจอง',
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -170,25 +179,13 @@ class _DepositStatusState extends State<ReservationDepositStatusPage>
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    _status(c),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(snap['storeName'], style: const TextStyle(fontSize: 18)),
-                  if (snap['title'] is String) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      snap['title'],
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                  reservationRow(
-                    reservationText(c, '位置|Position|位置|ที่นั่ง'),
-                    snap['tableName'],
+                  reservationSummaryHeader(
+                    store: snap['storeName'],
+                    subtitle: [snap['title'], snap['tableName']]
+                        .whereType<String>()
+                        .where((value) => value.isNotEmpty)
+                        .join(' · '),
+                    status: _status(c),
                   ),
                   reservationRow(
                     reservationText(c, '到店时间|Arrival|到店時間|เวลาเข้า'),
@@ -199,8 +196,13 @@ class _DepositStatusState extends State<ReservationDepositStatusPage>
                     '${_data!['partySize']}',
                   ),
                   reservationRow(
-                    reservationText(c, '原定金|Original deposit|原定金|มัดจำเดิม'),
-                    '${snap['currency']} ${reservationMoney(_data!['amountCents'])}',
+                    reservationText(
+                      c,
+                      reserved || arrived
+                          ? '已付定金|Deposit paid|已付定金|มัดจำที่ชำระแล้ว'
+                          : '原定金|Original deposit|原定金|มัดจำเดิม',
+                    ),
+                    '¥${reservationMoney(_data!['amountCents'])}',
                   ),
                   if (_data!['refund'] != null)
                     reservationRow(
@@ -210,6 +212,35 @@ class _DepositStatusState extends State<ReservationDepositStatusPage>
                 ],
               ),
             ),
+            if (reserved || arrived)
+              reservationPanel(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reservationText(
+                        c,
+                        '到店使用|At the venue|到店使用|ใช้งานที่ร้าน',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      reservationText(
+                        c,
+                        '到店后出示预约详情。已付定金可在本次消费结账时抵扣一次。|Show this reservation when you arrive. The deposit can be applied once to this visit’s bill.|到店後出示預約詳情。已付定金可在本次消費結帳時抵扣一次。|แสดงรายละเอียดการจองเมื่อมาถึง มัดจำใช้หักบิลครั้งนี้ได้หนึ่งครั้ง',
+                      ),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        height: 1.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             reservationPanel(
               Text(
                 reservationText(
@@ -235,25 +266,42 @@ class _DepositStatusState extends State<ReservationDepositStatusPage>
             Text(_error!, style: const TextStyle(color: Colors.redAccent)),
             const SizedBox(height: 16),
           ],
-          reservationButton(
-            reservationText(
-              c,
-              _busy
-                  ? '核对中…|Checking…|核對中…|กำลังตรวจสอบ…'
-                  : '核对原单|Check original order|核對原單|ตรวจสอบรายการเดิม',
+          if ((reserved || arrived) &&
+              storeRef != null &&
+              storeRef.isNotEmpty) ...[
+            reservationButton(
+              reservationText(c, '查看店铺|View store|查看店鋪|ดูร้าน'),
+              () => openMemberStore(c, storeRef),
             ),
-            _busy ? null : () => _read(query: _data != null),
-            outline: true,
+          ],
+        ],
+      ),
+      bottom: Row(
+        children: [
+          if (reservationFlag(_data?['canCancel'])) ...[
+            Expanded(
+              child: reservationButton(
+                reservationText(c, '取消预约|Cancel reservation|取消預約|ยกเลิกการจอง'),
+                _busy ? null : _cancel,
+                outline: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: reservationButton(
+              reservationText(
+                c,
+                _busy
+                    ? '核对中…|Checking…|核對中…|กำลังตรวจสอบ…'
+                    : '核对原单|Check original order|核對原單|ตรวจสอบรายการเดิม',
+              ),
+              _busy ? null : () => _read(query: _data != null),
+              outline: true,
+            ),
           ),
         ],
       ),
-      bottom: reservationFlag(_data?['canCancel'])
-          ? reservationButton(
-              reservationText(c, '取消预约|Cancel reservation|取消預約|ยกเลิกการจอง'),
-              _busy ? null : _cancel,
-              outline: true,
-            )
-          : null,
     );
   }
 }

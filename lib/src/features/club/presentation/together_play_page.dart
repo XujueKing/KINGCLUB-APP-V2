@@ -18,6 +18,7 @@ import 'together_date_picker.dart';
 import 'together_ticket_page.dart';
 import 'together_artwork_contrast.dart';
 import 'together_activity_action.dart';
+import 'together_activity_content.dart';
 import 'together_invitation_review.dart';
 import 'together_seat_cards.dart';
 import 'together_removal_page.dart';
@@ -880,7 +881,8 @@ class TogetherAvailableRow extends StatelessWidget {
                           ? '进行中 · 演示'
                           : !expanded && party.hasEnded
                           ? '已结束'
-                          : party.cardKicker ?? party.feeLabel),
+                          : party.cardKicker ??
+                                togetherActivityDateLabel(party.startsAt)),
                   key: ValueKey('together-kicker-${party.ref}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1609,13 +1611,7 @@ class _TogetherPartyDetailPageState extends State<TogetherPartyDetailPage> {
                   '位置 ${_party.assignedTable} · 已加入 ${_party.participantCount}/${_party.capacity} 人',
                   style: const TextStyle(color: Colors.white, fontSize: 17),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: 160,
-                  child: TogetherParticipants(party: _party),
-                ),
-              ),
+              TogetherPublicRoster(party: _party),
               if (widget.repository is TogetherRemovalRepository)
                 TextButton(
                   onPressed: _busy
@@ -1642,15 +1638,13 @@ class _TogetherPartyDetailPageState extends State<TogetherPartyDetailPage> {
                 _party.feeLabel,
                 style: const TextStyle(color: legacyGold, fontSize: 18),
               ),
-              const SizedBox(height: 12),
-              Text(
-                _party.description,
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 15,
-                  height: 1.7,
+              if (_party.description.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                TogetherActivitySection(
+                  title: '活动介绍',
+                  content: _party.description,
                 ),
-              ),
+              ],
               if (_party.eligible != null) ...[
                 const SizedBox(height: 20),
                 Text(
@@ -1663,16 +1657,10 @@ class _TogetherPartyDetailPageState extends State<TogetherPartyDetailPage> {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              const Text(
-                '报名须知',
-                style: TextStyle(color: legacyGold, fontSize: 18),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _party.rules,
-                style: const TextStyle(color: Colors.white54, height: 1.7),
-              ),
+              if (_party.rules.trim().isNotEmpty) ...[
+                const SizedBox(height: 24),
+                TogetherActivitySection(title: '参加须知', content: _party.rules),
+              ],
             ],
           ),
         ),
