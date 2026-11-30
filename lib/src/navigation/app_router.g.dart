@@ -35,6 +35,7 @@ List<RouteBase> get $appRoutes => [
   $scanOrderingCartRoute,
   $scanOrderConfirmationRoute,
   $orderCenterRoute,
+  $memberActivityReservationsRoute,
   $paymentResultRoute,
   $assetLedgerRoute,
   $editProfileRoute,
@@ -947,6 +948,34 @@ mixin $OrderDetailRoute on GoRouteData {
       context.replace(location, extra: _self.$extra);
 }
 
+RouteBase get $memberActivityReservationsRoute => GoRouteData.$route(
+  path: '/club/my-activity-reservations',
+  hasOverriddenOnExit: false,
+  factory: $MemberActivityReservationsRoute._fromState,
+);
+
+mixin $MemberActivityReservationsRoute on GoRouteData {
+  static MemberActivityReservationsRoute _fromState(GoRouterState state) =>
+      const MemberActivityReservationsRoute();
+
+  @override
+  String get location =>
+      GoRouteData.$location('/club/my-activity-reservations');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
 RouteBase get $paymentResultRoute => GoRouteData.$route(
   path: '/commerce/payment',
   hasOverriddenOnExit: false,
@@ -1219,4 +1248,4 @@ final class AppRouterProvider
   }
 }
 
-String _$appRouterHash() => r'43a7bf200863a0a2d9e9d55992c7a6a70bd9dcad';
+String _$appRouterHash() => r'de04559a9ea88f5915dcabcf599395421eb25eb5';

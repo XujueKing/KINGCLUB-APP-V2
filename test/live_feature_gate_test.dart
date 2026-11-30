@@ -8,10 +8,8 @@ import 'package:kingclub/src/core/networking/kingclub_secure_client.dart';
 import 'package:kingclub/src/core/session/secure_session_store.dart';
 import 'package:kingclub/src/features/auth/data/auth_repository_provider.dart';
 import 'package:kingclub/src/features/auth/domain/auth_repository.dart';
-import 'package:kingclub/src/features/club/data/friday_invitation_review_bookings.dart';
 import 'package:kingclub/src/features/club/presentation/together_entry_page.dart';
 import 'package:kingclub/src/features/club/presentation/reservation_discovery_page.dart';
-import 'package:kingclub/src/features/commerce/presentation/member_orders_page.dart';
 import 'package:kingclub/src/core/design_system/king_components.dart';
 import 'package:kingclub/src/navigation/app_router.dart';
 import 'package:kingclub/src/navigation/live_feature_gate.dart';
@@ -34,8 +32,6 @@ void main() {
     '/me/settings/payment-security',
     '/me/settings/delete-account',
     '/me/assets',
-    '/commerce/orders',
-    '/commerce/orders/detail?orderRef=fixture',
     '/commerce/payment', // Deliberately no typed extra.
     '/club/aa/positioning-card',
     '/club/parties/create?date=2026-09-29',
@@ -57,7 +53,10 @@ void main() {
     for (final path in [
       '/home',
       '/club/aa',
+      '/club/my-activity-reservations',
       '/club/parties',
+      '/commerce/orders',
+      '/commerce/orders/detail',
       '/me/settings',
       '/auth/mobile',
       '/messages/contacts',
@@ -118,16 +117,6 @@ void main() {
         for (final path in blockedPaths) {
           router.go(path);
           await tester.pumpAndSettle();
-          if (fridayInvitationReviewEnabled && path == '/commerce/orders') {
-            expect(
-              tester
-                  .widget<MemberOrdersPage>(find.byType(MemberOrdersPage))
-                  .reviewOnly,
-              isTrue,
-            );
-            expect(find.byType(UnavailableFeaturePage), findsNothing);
-            continue;
-          }
           expect(
             find.byType(UnavailableFeaturePage),
             findsOneWidget,

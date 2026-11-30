@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../commerce/presentation/store_home_page.dart';
+import '../../auth/data/auth_repository_provider.dart';
 
 import '../../../core/design_system/king_back_gesture.dart';
 import '../data/friday_invitation_review_bookings.dart';
@@ -9,9 +10,11 @@ import 'legacy_club_components.dart';
 import 'together_play_page.dart';
 import 'together_removal_page.dart';
 import 'together_activity_close.dart';
+import 'together_booking_page.dart';
 import 'together_invitation_review.dart';
 import 'together_seat_cards.dart';
 import 'together_seat_picker.dart';
+import 'together_ticket_page.dart';
 import '../data/secure_together_play_repository.dart';
 
 import 'package:uuid/uuid.dart';
@@ -109,6 +112,77 @@ Future<void> openTogetherActivity(
   );
   await Navigator.of(context).push<void>(route);
   await route.completed;
+}
+
+Future<void> openInvitedTogetherActivity(
+  BuildContext context,
+  String ref, {
+  bool showTicket = false,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => _InvitedActivityPage(ref: ref, showTicket: showTicket),
+  ),
+);
+
+class _InvitedActivityPage extends StatefulWidget {
+  const _InvitedActivityPage({required this.ref, required this.showTicket});
+
+  final String ref;
+  final bool showTicket;
+
+  @override
+  State<_InvitedActivityPage> createState() => _InvitedActivityPageState();
+}
+
+class _InvitedActivityPageState extends State<_InvitedActivityPage> {
+  final repository = SecureTogetherPlayRepository.secure(kingclubApiBaseUrl);
+  late final detail = repository.detail(widget.ref);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<TogetherParty>(
+    future: detail,
+    builder: (context, snapshot) {
+      final party = snapshot.data;
+      if (party == null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('活动详情')),
+          body: Center(
+            child: snapshot.hasError
+                ? const Text('活动暂不可用，请返回后重试')
+                : const CircularProgressIndicator(),
+          ),
+        );
+      }
+      if (widget.showTicket) {
+        return TogetherTicketPage(
+          party: party,
+          removalRepository: repository,
+          reload: () => repository.admission(party.ref),
+        );
+      }
+      return TogetherActivityPage(
+        party: party,
+        repository: repository,
+        initialReadComplete: true,
+        onViewed: () {},
+        onJoin: (party) => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                TogetherBookingPage(party: party, repository: repository),
+          ),
+        ),
+        onAdmission: (party) => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => TogetherTicketPage(
+              party: party,
+              removalRepository: repository,
+              reload: () => repository.admission(party.ref),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class TogetherActivityPage extends StatefulWidget {
@@ -473,7 +547,13 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
           : null,
       actionLabel: _invitationReview
           ? (reviewRegistered ? '已报名' : '报名')
-          : (_party.hasEnded ? '已结束' : '加入'),
+          : switch (_party.actionState) {
+              TogetherJoinState.joined => '已报名',
+              TogetherJoinState.cancelled => _party.actionLabel,
+              _ when _party.hasEnded => '已结束',
+              TogetherJoinState.available => '加入',
+              _ => _party.actionLabel,
+            },
       onAction: _invitationReview
           ? (_reviewWeek == 1 && _reviewBookings != null && !reviewRegistered
                 ? _registerReview

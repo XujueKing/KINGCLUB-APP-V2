@@ -54,6 +54,7 @@ class AppShellPage extends StatefulWidget {
     this.onOpenPersonalQr,
     this.onOpenSettings,
     this.onOpenOrders,
+    this.onOpenReservations,
     this.onSessionResetRequested,
     this.profileCoverStore,
     this.storageRepository,
@@ -90,6 +91,7 @@ class AppShellPage extends StatefulWidget {
   final VoidCallback? onOpenPersonalQr;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenOrders;
+  final VoidCallback? onOpenReservations;
   final VoidCallback? onSessionResetRequested;
   final bool realChat;
   final ProfileCoverStore? profileCoverStore;
@@ -401,7 +403,7 @@ class _AppShellPageState extends State<AppShellPage>
                   onOpenPersonalQr: widget.onOpenPersonalQr,
                   onOpenSettings: widget.onOpenSettings,
                   onOpenOrders: widget.onOpenOrders,
-                  onOpenReservations: widget.onOpenTogether,
+                  onOpenReservations: widget.onOpenReservations,
                   onSessionResetRequested: widget.onSessionResetRequested,
                   coverStore: widget.profileCoverStore,
                 ),

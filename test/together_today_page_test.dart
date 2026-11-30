@@ -7,6 +7,7 @@ import 'package:kingclub/src/features/club/data/friday_invitation_review_booking
 import 'package:kingclub/src/features/club/data/together_feed.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_read_history.dart';
+import 'package:kingclub/src/features/club/presentation/member_activity_records_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_today_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_activity_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_artwork_contrast.dart';
@@ -71,6 +72,36 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
   }) => throw StateError('daily path must stay unused');
 }
 
+class BookingFeed implements TogetherFeedRepository {
+  final views = <TogetherFeedView>[];
+
+  @override
+  Future<TogetherFeedPage> feed({
+    required TogetherFeedView view,
+    String? cityCode,
+    String? storeRef,
+    DateTime? date,
+    String? after,
+  }) async {
+    views.add(view);
+    return TogetherFeedPage([
+      for (final item in [
+        ('paid-booking', 'Paid event', 'paid', 9900),
+        ('free-booking', 'Free event', 'paid', 0),
+        ('pending-booking', 'Unpaid event', 'pending', 9900),
+        ('refunded-booking', 'Refunded event', 'refunded', 9900),
+      ])
+        old.fixture(
+          ref: item.$1,
+          theme: item.$2,
+          bookingRef: item.$1,
+          bookingStatus: item.$3,
+          bookingPayableMinor: item.$4,
+        ),
+    ], null);
+  }
+}
+
 Future<void> mount(
   WidgetTester tester,
   Feed repo, {
@@ -101,6 +132,44 @@ Future<void> mount(
 }
 
 void main() {
+  testWidgets(
+    'activity reservations and consumption use member bookings only',
+    (tester) async {
+      final repository = BookingFeed();
+      Future<void> mountRecords(bool consumption) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MemberActivityRecords(
+                key: ValueKey(consumption),
+                consumptionOnly: consumption,
+                repository: repository,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await mountRecords(false);
+      expect(find.text('Paid event'), findsOneWidget);
+      expect(find.text('Free event'), findsOneWidget);
+      expect(find.text('Unpaid event'), findsNothing);
+      await tester.tap(find.text('Paid event'));
+      await tester.pumpAndSettle();
+      expect(find.text('paid-booking'), findsOneWidget);
+      Navigator.of(tester.element(find.text('paid-booking'))).pop();
+      await tester.pumpAndSettle();
+
+      await mountRecords(true);
+      expect(find.text('Paid event'), findsOneWidget);
+      expect(find.text('Refunded event'), findsOneWidget);
+      expect(find.text('Free event'), findsNothing);
+      expect(find.text('Unpaid event'), findsNothing);
+      expect(repository.views, List.filled(2, TogetherFeedView.purchases));
+    },
+  );
+
   testWidgets('Friday review keeps its layout and changes the weekly roster', (
     tester,
   ) async {
