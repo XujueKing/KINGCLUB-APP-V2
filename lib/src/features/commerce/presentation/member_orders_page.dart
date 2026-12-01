@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/design_system/king_components.dart';
+import '../../../core/design_system/king_member_records.dart';
 import '../../../core/networking/kingclub_realtime.dart';
 import '../../../core/session/member_qr_memory.dart';
 import '../../../core/session/secure_session_store.dart';
@@ -306,18 +307,37 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
   Widget orderCard(MemberOrder order) {
     final detail = widget.orderRef != null;
     if (detail) return orderReceipt(order);
+    if (widget.consumptionHistory) {
+      return Padding(
+        key: ValueKey('member-order-${order.orderRef}'),
+        padding: const EdgeInsets.only(bottom: 12),
+        child: MemberConsumptionCard(
+          venue: MemberRecordVenue(order.storeName),
+          status: MemberRecordStatus(
+            status(order),
+            muted: order.refundedCents > 0,
+          ),
+          title: order.items.map((item) => item.names[localeKey]!).join(' · '),
+          time: memberRecordDate(context, order.paidAt ?? order.createdAt),
+          source: t(order.source),
+          amountLabel: t(order.fullyRefunded ? 'refundAmount' : 'paidAmount'),
+          amount: money(
+            order.fullyRefunded ? order.refundedCents : order.netPaidCents,
+          ),
+          onTap: widget.onOpenOrder == null
+              ? null
+              : () => widget.onOpenOrder!(order.orderRef),
+        ),
+      );
+    }
     final color = order.refundedCents > 0 || order.status == 'expired'
         ? Colors.grey
         : order.status == 'paid'
-        ? widget.consumptionHistory
-              ? const Color(0xFFD0C0A5)
-              : const Color(0xFF75D5A2)
+        ? const Color(0xFF75D5A2)
         : const Color(0xFFFFC35C);
     return Card(
       key: ValueKey('member-order-${order.orderRef}'),
-      color: widget.consumptionHistory
-          ? const Color(0xFF202020)
-          : const Color(0x0FFFFFFF),
+      color: const Color(0x0FFFFFFF),
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
         onTap: detail || widget.onOpenOrder == null
@@ -768,6 +788,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
   }
 
   Widget orderReceipt(MemberOrder order) {
+    final history = widget.consumptionHistory && order.status == 'paid';
     String date(DateTime value) {
       final d = value.toLocal();
       String two(int n) => n.toString().padLeft(2, '0');
@@ -775,39 +796,44 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
           '${two(d.hour)}:${two(d.minute)}:${two(d.second)}';
     }
 
-    Widget field(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 92,
-            child: Text(
-              label,
-              style: const TextStyle(color: Color(0x80FFFFFF), fontSize: 14),
+    Widget field(String label, String value) => history
+        ? MemberRecordField(label, value)
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 92,
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: Color(0x80FFFFFF),
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SelectableText(
+                    value,
+                    style: const TextStyle(
+                      color: Color(0xCCFFFFFF),
+                      fontSize: 14,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: SelectableText(
-              value,
-              style: const TextStyle(
-                color: Color(0xCCFFFFFF),
-                fontSize: 14,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+          );
     Widget panel(Widget child) => Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(history ? 16 : 20),
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0x0FFFFFFF),
-        borderRadius: BorderRadius.circular(8),
+        color: history ? memberRecordsPanel : const Color(0x0FFFFFFF),
+        borderRadius: BorderRadius.circular(history ? 16 : 8),
       ),
       child: child,
     );
@@ -817,38 +843,72 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
         panel(
           Column(
             children: [
-              const SizedBox(height: 12),
-              ClipOval(
-                child: Image.asset(
-                  'assets/legacy/messaging/notification_kingclub.png',
-                  width: 64,
-                  height: 64,
+              if (history) ...[
+                MemberRecordHeading(
+                  title: order.items
+                      .map((item) => item.names[localeKey]!)
+                      .join(' · '),
+                  status: MemberRecordStatus(
+                    status(order),
+                    muted: order.refundedCents > 0,
+                  ),
+                  venue: MemberRecordVenue(order.storeName),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                order.storeName,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 18),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                '${order.status == 'paid' ? '−' : ''}${money(order.status == 'paid' ? order.netPaidCents : order.totalCents)}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 36,
-                  fontWeight: FontWeight.w500,
+                const SizedBox(height: 6),
+                const Divider(height: 18, color: memberRecordsLine),
+                field(
+                  t('createdAt'),
+                  memberRecordDate(context, order.paidAt ?? order.createdAt),
                 ),
-              ),
-              const SizedBox(height: 28),
-              const Divider(color: Color(0x14FFFFFF), height: 24),
-              field(t('currentStatus'), status(order)),
-              field(t('createdAt'), date(order.createdAt)),
-              field(t('store'), order.storeName),
+                field(t('source'), t(order.source)),
+                if (order.paymentLabelChannel != null)
+                  field(
+                    t('paymentMethod'),
+                    t(
+                      order.combinedPayment
+                          ? 'pay_mixed'
+                          : 'pay_${order.paymentLabelChannel}',
+                    ),
+                  ),
+                if (!order.fullyRefunded)
+                  field(t('paidAmount'), money(order.netPaidCents)),
+              ] else ...[
+                const SizedBox(height: 12),
+                ClipOval(
+                  child: Image.asset(
+                    'assets/legacy/messaging/notification_kingclub.png',
+                    width: 64,
+                    height: 64,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  order.storeName,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xCCFFFFFF),
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  '${order.status == 'paid' ? '−' : ''}${money(order.status == 'paid' ? order.netPaidCents : order.totalCents)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 36,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                const Divider(color: Color(0x14FFFFFF), height: 24),
+                field(t('currentStatus'), status(order)),
+                field(t('createdAt'), date(order.createdAt)),
+                field(t('store'), order.storeName),
+                field(t('source'), t(order.source)),
+              ],
               field(t('table'), order.tableName),
-              field(t('source'), t(order.source)),
               field(t('paymentTiming'), t(order.paymentTiming)),
-              field(t('orderNumber'), order.orderRef),
+              if (!history) field(t('orderNumber'), order.orderRef),
               if (order.paymentChannel == 'wechat')
                 field(t('wechatTransaction'), order.transactionId ?? '—'),
               if (order.paymentComposition != null) ...[
@@ -966,13 +1026,16 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
             ],
           ),
         ),
+        if (history) panel(field(t('orderNumber'), order.orderRef)),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF101010),
+    backgroundColor: widget.consumptionHistory
+        ? memberRecordsBackground
+        : const Color(0xFF101010),
     appBar: kingAppBar(
       context: context,
       title: Text(
@@ -983,7 +1046,9 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
           fontWeight: FontWeight.w600,
         ),
       ),
-      backgroundColor: const Color(0xFF101010),
+      backgroundColor: widget.consumptionHistory
+          ? memberRecordsBackground
+          : const Color(0xFF101010),
       foregroundColor: Colors.white,
       leading: KingBackButton(onPressed: widget.onBack),
       actions: [
@@ -1001,7 +1066,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
           ),
       ],
     ),
-    body: widget.consumptionHistory
+    body: widget.consumptionHistory && widget.orderRef == null
         ? _consumptionBody()
         : _reviewWeeks == null || !foreground
         ? _ordersBody()
@@ -1038,38 +1103,65 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
   Widget _consumptionBody() => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: false, label: Text(t('storeOrders'))),
-              ButtonSegment(value: true, label: Text(t('activityOrders'))),
-            ],
-            selected: {_activityOrders},
-            onSelectionChanged: (value) =>
-                setState(() => _activityOrders = value.single),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xFF23211F),
+            border: Border.all(color: const Color(0xFF34312D)),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Row(
+              children: [
+                for (final activity in [false, true]) ...[
+                  if (activity) const SizedBox(width: 4),
+                  Expanded(
+                    child: Semantics(
+                      selected: _activityOrders == activity,
+                      child: TextButton(
+                        onPressed: () =>
+                            setState(() => _activityOrders = activity),
+                        style: TextButton.styleFrom(
+                          backgroundColor: _activityOrders == activity
+                              ? memberRecordsAccent
+                              : Colors.transparent,
+                          foregroundColor: _activityOrders == activity
+                              ? const Color(0xFF1D1812)
+                              : memberRecordsMuted,
+                          minimumSize: const Size(0, 39),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 5,
+                            horizontal: 4,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                        ),
+                        child: Text(
+                          t(activity ? 'activityOrders' : 'storeOrders'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontWeight: _activityOrders == activity
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
       if (!_activityOrders)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (final refund in [false, true])
-              TextButton(
-                onPressed: () => setState(() => _refundsOnly = refund),
-                child: Text(
-                  t(refund ? 'refunds' : 'allPaid'),
-                  style: TextStyle(
-                    color: _refundsOnly == refund
-                        ? const Color(0xFFD0C0A5)
-                        : Colors.white60,
-                  ),
-                ),
-              ),
-          ],
+        MemberRecordFilters(
+          labels: [t('allPaid'), t('refunds')],
+          selected: _refundsOnly ? 1 : 0,
+          onSelected: (index) => setState(() => _refundsOnly = index == 1),
         ),
       Expanded(
         child: _activityOrders
@@ -1122,7 +1214,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
       : _ordersList();
 
   Widget _ordersList() {
-    final visible = widget.consumptionHistory
+    final visible = widget.consumptionHistory && widget.orderRef == null
         ? orders
               .where(
                 (order) =>
@@ -1140,7 +1232,9 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
       onRefresh: reload,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: widget.consumptionHistory
+            ? const EdgeInsets.fromLTRB(16, 13, 16, 24)
+            : const EdgeInsets.all(16),
         itemCount: visible.length + (next == null ? 0 : 1),
         itemBuilder: (context, index) => index < visible.length
             ? orderCard(visible[index])
@@ -1164,6 +1258,9 @@ const _copy = {
   'activityOrders': '活动消费|Activity orders|活動消費|รายการกิจกรรม',
   'allPaid': '全部消费|All purchases|全部消費|การซื้อทั้งหมด',
   'refunds': '退款售后|Refunds|退款售後|การคืนเงิน',
+  'refundAmount': '退款金额|Refund amount|退款金額|ยอดคืนเงิน',
+  'paidAmount': '实付|Paid amount|實付|ยอดชำระ',
+  'paymentMethod': '支付方式|Payment method|支付方式|วิธีชำระเงิน',
   'tableUnavailable': '当前桌台场次已结束或不可用，请返回重新扫码|This table session is no longer available. Go back and scan again.|目前桌台場次已結束或無法使用，請返回重新掃碼|รอบการใช้โต๊ะนี้สิ้นสุดแล้วหรือไม่พร้อมใช้งาน โปรดย้อนกลับแล้วสแกนใหม่',
   'tableAccess': '暂时无法查看本桌账单，请返回重新扫码|This table bill is unavailable. Go back and scan again.|暫時無法查看本桌帳單，請返回重新掃碼|ไม่สามารถดูบิลโต๊ะนี้ได้ โปรดย้อนกลับแล้วสแกนใหม่',
   'sessionExpired': '登录已失效，请重新登录后查看|Your session has expired. Please log in again.|登入已失效，請重新登入後查看|เซสชันหมดอายุ โปรดเข้าสู่ระบบอีกครั้ง',

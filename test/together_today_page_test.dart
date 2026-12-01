@@ -99,6 +99,7 @@ class BookingFeed implements TogetherFeedRepository {
           bookingRef: item.$1,
           bookingStatus: item.$3,
           bookingPayableMinor: item.$4,
+          posterUrl: 'assets/legacy/home/legacy_poster_party.webp',
         ),
     ], null);
   }
@@ -251,6 +252,17 @@ void main() {
       expect(find.text('Unpaid event'), findsNothing);
       await tester.tap(find.text('Paid event'));
       await tester.pumpAndSettle();
+      final poster = find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/legacy/home/legacy_poster_party.webp',
+      );
+      expect(tester.getSize(poster), const Size.square(76));
+      final cover = tester.widget<Image>(poster);
+      expect(cover.fit, BoxFit.cover);
+      expect(cover.alignment, Alignment.topCenter);
       expect(find.text('paid-booking'), findsOneWidget);
       Navigator.of(tester.element(find.text('paid-booking'))).pop();
       await tester.pumpAndSettle();

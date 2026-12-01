@@ -1325,6 +1325,7 @@ class OrderDetailRoute extends GoRouteData with $OrderDetailRoute {
   @override
   Widget build(BuildContext context, GoRouterState state) => MemberOrdersPage(
     orderRef: $extra?.opaqueId ?? '',
+    consumptionHistory: true,
     onBack: () =>
         context.canPop() ? context.pop() : const OrderCenterRoute().go(context),
   );

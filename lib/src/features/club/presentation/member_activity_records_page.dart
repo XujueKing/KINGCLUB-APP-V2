@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/design_system/king_components.dart';
 import '../../../core/design_system/king_language.dart';
+import '../../../core/design_system/king_member_records.dart';
 import '../../../core/formatters/money.dart';
 import '../../../core/media/cached_media_image.dart';
 import '../../../core/session/secure_session_store.dart';
@@ -12,7 +13,6 @@ import '../data/secure_together_play_repository.dart';
 import '../data/together_feed.dart';
 import '../data/together_play.dart';
 import 'together_activity_page.dart';
-import 'together_play_page.dart';
 
 class MemberActivityReservationsPage extends StatelessWidget {
   const MemberActivityReservationsPage({super.key, required this.onBack});
@@ -21,11 +21,11 @@ class MemberActivityReservationsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _background,
+    backgroundColor: memberRecordsBackground,
     appBar: kingAppBar(
       context: context,
       title: Text(_label(context, _RecordLabel.reservations)),
-      backgroundColor: _background,
+      backgroundColor: memberRecordsBackground,
       foregroundColor: Colors.white,
       leading: KingBackButton(onPressed: onBack),
     ),
@@ -141,30 +141,16 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
     });
     return Column(
       children: [
-        Row(
-          children: [
+        MemberRecordFilters(
+          selected: filters.indexOf(_filter),
+          onSelected: (index) => setState(() => _filter = filters[index]),
+          labels: [
             for (final filter in filters)
-              Expanded(
-                child: TextButton(
-                  onPressed: () => setState(() => _filter = filter),
-                  style: TextButton.styleFrom(
-                    foregroundColor: filter == _filter
-                        ? _accent
-                        : Colors.white60,
-                    shape: const RoundedRectangleBorder(),
-                  ),
-                  child: Text(
-                    filter == _ActivityStatus.finished
-                        ? _label(context, _RecordLabel.completed)
-                        : _label(context, filter?.label ?? _RecordLabel.all),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      decoration: filter == _filter
-                          ? TextDecoration.underline
-                          : null,
-                    ),
-                  ),
-                ),
+              _label(
+                context,
+                filter == _ActivityStatus.finished
+                    ? _RecordLabel.completed
+                    : filter?.label ?? _RecordLabel.all,
               ),
           ],
         ),
@@ -173,7 +159,7 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 13, 16, 24),
               children: [
                 for (final party in visible)
                   _ActivityRecordCard(
@@ -242,51 +228,77 @@ class _ActivityRecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = _status(party, consumptionOnly);
-    return Card(
-      color: _panel,
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        onTap: onOpen,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!consumptionOnly) _ActivityCover(party: party),
-            Padding(
-              padding: const EdgeInsets.all(14),
+    final badge = MemberRecordStatus(
+      _label(context, status.label),
+      muted:
+          status != _ActivityStatus.confirmed &&
+          status != _ActivityStatus.upcoming,
+    );
+    final venue = MemberRecordVenue(party.storeName, logo: party.storeLogo);
+    final time = _schedule(context, party);
+    final poster = party.detailPosters.firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: consumptionOnly
+          ? MemberConsumptionCard(
+              title: party.theme,
+              time: time,
+              venue: venue,
+              status: badge,
+              amountLabel: _label(context, _RecordLabel.amount),
+              amount: '¥${moneyCents(party.bookingPayableMinor!)}',
+              onTap: onOpen,
+            )
+          : MemberRecordPanel(
+              padding: EdgeInsets.zero,
+              onTap: onOpen,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: Text(party.theme, style: _titleStyle)),
-                      const SizedBox(width: 10),
-                      Text(
-                        _label(context, status.label),
-                        style: const TextStyle(color: _accent, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(togetherTimeRange(party), style: _metadata),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(child: Text(party.storeName, style: _metadata)),
-                      if (consumptionOnly)
-                        Text('¥${moneyCents(party.bookingPayableMinor!)}'),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right, color: _accent, size: 17),
-                    ],
+                  if (poster != null)
+                    AspectRatio(
+                      aspectRatio: 3.25,
+                      child: _ActivityCover(poster),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(15, 12, 15, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                party.theme,
+                                style: memberRecordTitle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Align(
+                                alignment: Alignment.topRight,
+                                child: badge,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(time, style: memberRecordMetadata),
+                        const SizedBox(height: 9),
+                        Row(
+                          children: [
+                            Expanded(child: venue),
+                            const SizedBox(width: 8),
+                            memberRecordChevron,
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -301,127 +313,171 @@ class _ActivityRecordDetail extends StatelessWidget {
   final bool consumptionOnly;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _background,
-    appBar: kingAppBar(
-      context: context,
-      title: Text(
-        _label(
-          context,
-          consumptionOnly
-              ? _RecordLabel.orderDetail
-              : _RecordLabel.reservationDetail,
+  Widget build(BuildContext context) {
+    final status = _status(party, consumptionOnly);
+    final poster = party.detailPosters.firstOrNull;
+    final hasActiveTicket =
+        party.hasAdmissionTicket && !party.hasEnded && !party.admissionUsed;
+    final amount = party.bookingPayableMinor;
+    return Scaffold(
+      backgroundColor: memberRecordsBackground,
+      appBar: kingAppBar(
+        context: context,
+        title: Text(
+          _label(
+            context,
+            consumptionOnly
+                ? _RecordLabel.orderDetail
+                : _RecordLabel.reservationDetail,
+          ),
         ),
+        backgroundColor: memberRecordsBackground,
+        foregroundColor: Colors.white,
+        leading: KingBackButton(onPressed: () => Navigator.of(context).pop()),
       ),
-      backgroundColor: _background,
-      foregroundColor: Colors.white,
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          color: _panel,
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _ActivityCover(party: party),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _label(context, _status(party, consumptionOnly).label),
-                      style: const TextStyle(color: _accent),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(party.theme, style: _titleStyle),
-                    const Divider(height: 24),
-                    _field(
-                      context,
-                      _RecordLabel.eventTime,
-                      togetherTimeRange(party),
-                    ),
-                    _field(context, _RecordLabel.store, party.storeName),
-                    if (party.place.isNotEmpty)
-                      _field(context, _RecordLabel.address, party.place),
-                    if (consumptionOnly)
-                      _field(
-                        context,
-                        _RecordLabel.amount,
-                        '¥${moneyCents(party.bookingPayableMinor!)}',
-                      ),
-                    _field(context, _RecordLabel.reference, party.bookingRef!),
-                  ],
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 24),
+        children: [
+          MemberRecordPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                MemberRecordHeading(
+                  title: party.theme,
+                  status: MemberRecordStatus(
+                    _label(context, status.label),
+                    muted:
+                        status != _ActivityStatus.upcoming &&
+                        status != _ActivityStatus.confirmed,
+                  ),
+                  venue: MemberRecordVenue(
+                    party.storeName,
+                    logo: party.storeLogo,
+                  ),
+                  poster: !consumptionOnly && poster != null
+                      ? _ActivityCover(poster, alignment: Alignment.topCenter)
+                      : null,
                 ),
+                const SizedBox(height: 6),
+                const Divider(height: 18, color: memberRecordsLine),
+                MemberRecordField(
+                  _label(context, _RecordLabel.eventTime),
+                  _schedule(context, party),
+                ),
+                if (!consumptionOnly && party.place.isNotEmpty)
+                  MemberRecordField(
+                    _label(context, _RecordLabel.address),
+                    party.place,
+                  ),
+                if (amount != null)
+                  MemberRecordField(
+                    _label(context, _RecordLabel.amount),
+                    amount == 0
+                        ? _label(context, _RecordLabel.free)
+                        : '¥${moneyCents(amount)}',
+                  ),
+              ],
+            ),
+          ),
+          if (hasActiveTicket &&
+              !consumptionOnly &&
+              amount != null &&
+              amount > 0) ...[
+            const SizedBox(height: 12),
+            MemberRecordPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _label(context, _RecordLabel.admission),
+                    style: memberRecordTitle,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _label(context, _RecordLabel.admissionHint),
+                    style: memberRecordMetadata.copyWith(
+                      fontSize: 13,
+                      height: 1.6,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (consumptionOnly &&
-            party.hasAdmissionTicket &&
-            !party.hasEnded &&
-            !party.admissionUsed)
-          FilledButton(
-            onPressed: () => openInvitedTogetherActivity(
-              context,
-              party.ref,
-              showTicket: true,
             ),
-            child: Text(_label(context, _RecordLabel.ticket)),
-          ),
-        OutlinedButton(
-          onPressed: () => openInvitedTogetherActivity(context, party.ref),
-          child: Text(_label(context, _RecordLabel.activity)),
-        ),
-      ],
-    ),
-  );
-
-  Widget _field(BuildContext context, _RecordLabel label, String value) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 2,
-              child: Text(_label(context, label), style: _metadata),
-            ),
-            const SizedBox(width: 12),
-            Expanded(flex: 3, child: Text(value, textAlign: TextAlign.end)),
           ],
-        ),
-      );
+          const SizedBox(height: 12),
+          MemberRecordPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: MemberRecordField(
+              _label(context, _RecordLabel.reference),
+              party.bookingRef!,
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: memberRecordsAccent,
+              side: const BorderSide(color: memberRecordsLine),
+              minimumSize: const Size(0, 45),
+            ),
+            onPressed: () => openInvitedTogetherActivity(context, party.ref),
+            child: Text(_label(context, _RecordLabel.activity)),
+          ),
+        ],
+      ),
+      bottomNavigationBar: consumptionOnly && hasActiveTicket
+          ? SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: memberRecordsAccent,
+                  foregroundColor: const Color(0xFF1D1812),
+                  minimumSize: const Size(0, 45),
+                ),
+                onPressed: () => openInvitedTogetherActivity(
+                  context,
+                  party.ref,
+                  showTicket: true,
+                ),
+                child: Text(_label(context, _RecordLabel.ticket)),
+              ),
+            )
+          : null,
+    );
+  }
 }
 
 class _ActivityCover extends StatelessWidget {
-  const _ActivityCover({required this.party});
+  const _ActivityCover(this.source, {this.alignment = const Alignment(0, -.4)});
 
-  final TogetherParty party;
+  final String source;
+  final Alignment alignment;
 
   @override
-  Widget build(BuildContext context) {
-    final source = party.detailPosters.firstOrNull;
-    if (source == null) return const SizedBox.shrink();
-    return AspectRatio(
-      aspectRatio: 3.2,
-      child: source.startsWith('assets/')
-          ? Image.asset(
-              source,
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            )
-          : CachedMediaImage(
-              source,
-              alignment: Alignment.topCenter,
-              placeholder: const ColoredBox(color: _panel),
-            ),
-    );
+  Widget build(BuildContext context) => source.startsWith('assets/')
+      ? Image.asset(source, fit: BoxFit.cover, alignment: alignment)
+      : CachedMediaImage(
+          source,
+          alignment: alignment,
+          placeholder: const ColoredBox(color: memberRecordsPanel),
+        );
+}
+
+String _schedule(BuildContext context, TogetherParty party) {
+  final start = party.startsAt.toLocal();
+  final end = party.endsAt.toLocal();
+  final material = MaterialLocalizations.of(context);
+  final from = memberRecordDate(context, start);
+  final endTime = material.formatTimeOfDay(
+    TimeOfDay.fromDateTime(end),
+    alwaysUse24HourFormat: true,
+  );
+  if (DateUtils.isSameDay(start, end)) return '$from–$endTime';
+  final nextDay = DateTime(start.year, start.month, start.day + 1);
+  if (!DateUtils.isSameDay(nextDay, end)) {
+    return '$from–${memberRecordDate(context, end)}';
   }
+  final nextDayText = _label(context, _RecordLabel.nextDay);
+  return '$from–$nextDayText$endTime';
 }
 
 enum _ActivityStatus {
@@ -467,8 +523,13 @@ enum _RecordLabel {
     '暂无活动预约|No activity reservations|暫無活動預約|ยังไม่มีการจองกิจกรรม',
   ),
   eventTime('活动时间|Activity time|活動時間|เวลากิจกรรม'),
-  store('活动门店|Venue|活動門店|สถานที่'),
-  address('地址|Address|地址|ที่อยู่'),
+  address('活动地址|Activity address|活動地址|ที่อยู่'),
+  free('免费|Free|免費|ฟรี'),
+  nextDay('次日|Next day |次日|วันถัดไป '),
+  admission('卡座与入场券|Table and admission|卡座與入場券|โต๊ะและบัตรเข้างาน'),
+  admissionHint(
+    '入场信息公布后，可在「我的订单」查看付费活动的入场券。|Once available, admission for paid activities appears in My orders.|入場資訊公布後，可在「我的訂單」查看付費活動的入場券。|ดูบัตรเข้างานกิจกรรมแบบชำระเงินได้ในคำสั่งซื้อของฉันเมื่อเปิดให้ใช้งาน',
+  ),
   amount('报名金额|Registration amount|報名金額|ยอดลงทะเบียน'),
   reference('报名编号|Booking reference|報名編號|เลขที่จอง'),
   activity('查看活动|View activity|查看活動|ดูกิจกรรม'),
@@ -480,13 +541,3 @@ enum _RecordLabel {
 
 String _label(BuildContext context, _RecordLabel label) =>
     kingText(Localizations.localeOf(context), label.text.split('|'));
-
-const _background = Color(0xFF121212);
-const _panel = Color(0xFF202020);
-const _accent = Color(0xFFD0C0A5);
-const _metadata = TextStyle(color: Colors.white70, fontSize: 13);
-const _titleStyle = TextStyle(
-  color: Colors.white,
-  fontSize: 17,
-  fontWeight: FontWeight.w700,
-);
