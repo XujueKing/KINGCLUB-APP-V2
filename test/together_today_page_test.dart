@@ -271,7 +271,7 @@ void main() {
       expect(find.text('Paid event'), findsOneWidget);
       expect(find.text('Refunded event'), findsOneWidget);
       expect(find.text('Free event'), findsNothing);
-      expect(find.text('Unpaid event'), findsNothing);
+      expect(find.text('Unpaid event'), findsOneWidget);
       expect(repository.views, List.filled(2, TogetherFeedView.purchases));
     },
   );

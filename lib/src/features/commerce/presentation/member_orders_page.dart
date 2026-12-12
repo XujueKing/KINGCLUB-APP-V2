@@ -69,7 +69,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
   int epoch = 0;
   String? failureCode;
   bool _activityOrders = false;
-  bool _refundsOnly = false;
+  int _orderFilter = 0;
   Timer? debounce;
   Timer? refreshTimer;
   StreamSubscription<void>? sessionChanges;
@@ -318,11 +318,21 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
             muted: order.refundedCents > 0,
           ),
           title: order.items.map((item) => item.names[localeKey]!).join(' · '),
-          time: memberRecordDate(context, order.paidAt ?? order.createdAt),
+          time: memberRecordDate(context, order.createdAt),
           source: t(order.source),
-          amountLabel: t(order.fullyRefunded ? 'refundAmount' : 'paidAmount'),
+          amountLabel: t(
+            order.status == 'pending'
+                ? 'total'
+                : order.fullyRefunded
+                ? 'refundAmount'
+                : 'paidAmount',
+          ),
           amount: money(
-            order.fullyRefunded ? order.refundedCents : order.netPaidCents,
+            order.status == 'pending'
+                ? order.totalCents
+                : order.fullyRefunded
+                ? order.refundedCents
+                : order.netPaidCents + order.refundedCents,
           ),
           onTap: widget.onOpenOrder == null
               ? null
@@ -858,7 +868,7 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
                 const Divider(height: 18, color: memberRecordsLine),
                 field(
                   t('createdAt'),
-                  memberRecordDate(context, order.paidAt ?? order.createdAt),
+                  memberRecordDate(context, order.createdAt),
                 ),
                 field(t('source'), t(order.source)),
                 if (order.paymentLabelChannel != null)
@@ -871,7 +881,10 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
                     ),
                   ),
                 if (!order.fullyRefunded)
-                  field(t('paidAmount'), money(order.netPaidCents)),
+                  field(
+                    t('paidAmount'),
+                    money(order.netPaidCents + order.refundedCents),
+                  ),
               ] else ...[
                 const SizedBox(height: 12),
                 ClipOval(
@@ -1159,9 +1172,9 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
       ),
       if (!_activityOrders)
         MemberRecordFilters(
-          labels: [t('allPaid'), t('refunds')],
-          selected: _refundsOnly ? 1 : 0,
-          onSelected: (index) => setState(() => _refundsOnly = index == 1),
+          labels: [t('allPaid'), t('prepayPending'), t('refunds')],
+          selected: _orderFilter,
+          onSelected: (index) => setState(() => _orderFilter = index),
         ),
       Expanded(
         child: _activityOrders
@@ -1217,9 +1230,11 @@ class _MemberOrdersPageState extends State<MemberOrdersPage>
     final visible = widget.consumptionHistory && widget.orderRef == null
         ? orders
               .where(
-                (order) =>
-                    order.status == 'paid' &&
-                    (!_refundsOnly || order.refundedCents > 0),
+                (order) => switch (_orderFilter) {
+                  1 => order.status == 'pending',
+                  2 => order.refundedCents > 0,
+                  _ => order.status == 'paid',
+                },
               )
               .toList()
         : orders;

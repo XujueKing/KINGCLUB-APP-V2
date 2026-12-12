@@ -339,6 +339,13 @@ class SecureTogetherPlayRepository
           : TogetherGender.unspecified,
       seatChangePending: r['seatChangePending'] == true,
       tables: _tables(r['tables']),
+      sessions: [
+        for (final session in (r['sessions'] as List? ?? const []))
+          (
+            ref: _ref(session['ref']),
+            startsAt: venue(_date(session['startsAt'])),
+          ),
+      ],
       startsAt: venue(start),
       endsAt: venue(end),
       hostName: r['publisherType'] == 'official'

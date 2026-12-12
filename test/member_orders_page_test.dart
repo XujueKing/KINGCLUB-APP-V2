@@ -41,6 +41,16 @@ void main() {
       find.byKey(const ValueKey('member-order-D00000000002')),
       findsNothing,
     );
+    await tester.tap(find.text('Awaiting payment'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('member-order-D00000000002')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('member-order-D00000000001')),
+      findsNothing,
+    );
   });
 
   testWidgets(

@@ -6,6 +6,7 @@ import '../../auth/data/auth_repository_provider.dart';
 import '../../../core/design_system/king_back_gesture.dart';
 import '../data/friday_invitation_review_bookings.dart';
 import '../data/together_play.dart';
+import '../data/together_activity_invite.dart';
 import 'legacy_club_components.dart';
 import 'together_play_page.dart';
 import 'together_removal_page.dart';
@@ -36,8 +37,12 @@ Future<void> openTogetherStore(
           (storeContext, ref, {required join, required onViewed}) async {
             final next = await repository.detail(ref);
             if (!storeContext.mounted) return;
-            if (join) {
-              if (next.canAct && !next.hasAdmissionTicket) await onJoin(next);
+            if (join &&
+                !next.hasEnded &&
+                next.canAct &&
+                !next.hasAdmissionTicket &&
+                !showFridayInvitationReview(next.theme)) {
+              await onJoin(next);
               return;
             }
             await openTogetherActivity(
@@ -545,7 +550,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       blurFooter: false,
       kickerLabel: _invitationReview
           ? fridayInvitationReviewLabel(_reviewWeek)
-          : togetherActivityDateLabel(_party.startsAt),
+          : _party.hasEnded
+          ? '已结束'
+          : _party.cardKicker ?? togetherActivityDateLabel(_party.startsAt),
       actionLabel: _invitationReview
           ? (reviewRegistered ? '已报名' : '报名')
           : switch (_party.actionState) {
@@ -658,6 +665,44 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (!_invitationReview &&
+                                  _party.cardKicker != null) ...[
+                                Text(
+                                  '本场时间 · ${TogetherActivityInvite.fromParty(_party).schedule}',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (!_invitationReview &&
+                                  _party.sessions.isNotEmpty) ...[
+                                const Text(
+                                  '其他场次',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    for (final session in _party.sessions)
+                                      ActionChip(
+                                        label: Text(
+                                          '${togetherActivityDateLabel(session.startsAt)} ${session.startsAt.hour.toString().padLeft(2, '0')}:${session.startsAt.minute.toString().padLeft(2, '0')}',
+                                        ),
+                                        onPressed: () =>
+                                            openInvitedTogetherActivity(
+                                              context,
+                                              session.ref,
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               if (!_invitationReview &&
                                   !_party.displaysStoreBranding) ...[
                                 ListTile(

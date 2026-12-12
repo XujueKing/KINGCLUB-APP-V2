@@ -143,15 +143,29 @@ class TogetherActivityInviteCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Row(
+        Row(
           children: [
-            Image(
-              image: AssetImage('assets/legacy/aa/kingclub-store.png'),
-              width: 22,
-              height: 22,
+            SizedBox.square(
+              dimension: 22,
+              child: switch (invitation.storeLogo) {
+                null => const Icon(
+                  Icons.storefront,
+                  size: 20,
+                  color: legacyGold,
+                ),
+                final logo when logo.startsWith('assets/') => Image.asset(logo),
+                final logo => CachedMediaImage(logo, fit: BoxFit.contain),
+              },
             ),
-            SizedBox(width: 6),
-            Text('KINGCLUB', style: TextStyle(color: legacyGold, fontSize: 12)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                invitation.store.isEmpty ? '活动邀请' : invitation.store,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: legacyGold, fontSize: 12),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -187,7 +201,7 @@ class TogetherActivityInviteCard extends StatelessWidget {
         const SizedBox(height: 5),
         TogetherInvitationMetadata(
           schedule: invitation.schedule,
-          address: invitation.store,
+          address: '',
           style: const TextStyle(color: Colors.white70),
         ),
         if (showAction) ...[

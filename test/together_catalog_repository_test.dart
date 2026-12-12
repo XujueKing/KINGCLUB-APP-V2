@@ -17,6 +17,7 @@ void main() {
           'result': {
             'item': {
               'ref': 'party',
+              'sessions': [{'ref': 'next-party', 'startsAt': '2030-01-09T12:00:00.000Z'}],
               'theme': '聚会',
               'cityCode': '430200',
               'storeRef': 'store',
@@ -53,6 +54,8 @@ void main() {
         },
       );
       final party = await repo.detail('party');
+      expect(party.sessions.single.ref, 'next-party');
+      expect(party.sessions.single.startsAt, DateTime(2030, 1, 9, 20));
       expect(party.hasAdmissionTicket, isTrue);
       expect(party.participants.single.isMe, isTrue);
       expect(party.participants.single.avatarBytes, [1, 2, 3]);

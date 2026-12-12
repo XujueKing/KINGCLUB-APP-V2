@@ -9,6 +9,7 @@ class TogetherActivityInvite {
     required this.store,
     this.note = '',
     this.artwork,
+    this.storeLogo,
   });
 
   factory TogetherActivityInvite.fromParty(TogetherParty party) {
@@ -39,12 +40,15 @@ class TogetherActivityInvite {
         RegExp(r'\s+'),
         ' ',
       ),
+      storeLogo: party.storeLogo,
       artwork: party.detailPosters.firstOrNull,
     );
   }
 
   final String ref, title, schedule, store, note;
-  final String? artwork;
+  final String? artwork, storeLogo;
+  String get publicLink =>
+      'https://api.wuyexin.cn/kingclub-v2/activity/v1/$ref';
 
   static final _reference = RegExp(
     r'^kingclub://activity/v1/([A-Za-z0-9_-]{1,64})$',

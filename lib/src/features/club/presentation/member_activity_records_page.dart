@@ -12,6 +12,7 @@ import '../../auth/data/auth_repository_provider.dart';
 import '../data/secure_together_play_repository.dart';
 import '../data/together_feed.dart';
 import '../data/together_play.dart';
+import 'reservation_discovery_page.dart';
 import 'together_activity_page.dart';
 
 class MemberActivityReservationsPage extends StatelessWidget {
@@ -29,7 +30,26 @@ class MemberActivityReservationsPage extends StatelessWidget {
       foregroundColor: Colors.white,
       leading: KingBackButton(onPressed: onBack),
     ),
-    body: const MemberActivityRecords(),
+    body: Column(
+      children: [
+        ListTile(
+          leading: const Icon(
+            Icons.event_seat_outlined,
+            color: memberRecordsAccent,
+          ),
+          title: Text(switch (Localizations.localeOf(context).languageCode) {
+            'zh' => '门店订位与定金',
+            'th' => 'การจองโต๊ะและเงินมัดจำ',
+            _ => 'Table reservations and deposits',
+          }),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const MemberReservationsPage()),
+          ),
+        ),
+        const Expanded(child: MemberActivityRecords()),
+      ],
+    ),
   );
 }
 
@@ -114,6 +134,9 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
     if (party.bookingRef == null) return false;
     final status = party.bookingStatus;
     if (widget.consumptionOnly) {
+      if (status == 'pending' || status == 'paying') {
+        return !party.hasEnded && party.bookingPayableMinor != null;
+      }
       return (status == 'paid' || status == 'refunded') &&
           (party.bookingPayableMinor ?? 0) > 0;
     }
@@ -123,7 +146,12 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
   @override
   Widget build(BuildContext context) {
     final filters = widget.consumptionOnly
-        ? const [null, _ActivityStatus.confirmed, _ActivityStatus.refunded]
+        ? const [
+            null,
+            _ActivityStatus.pending,
+            _ActivityStatus.confirmed,
+            _ActivityStatus.refunded,
+          ]
         : const [
             null,
             _ActivityStatus.upcoming,
@@ -134,6 +162,8 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
       if (_filter == null) return true;
       final status = _status(party, widget.consumptionOnly);
       return status == _filter ||
+          (_filter == _ActivityStatus.pending &&
+              status == _ActivityStatus.paying) ||
           (_filter == _ActivityStatus.finished &&
               status == _ActivityStatus.attended) ||
           (_filter == _ActivityStatus.cancelled &&
@@ -166,14 +196,22 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
                     key: ValueKey('member-activity-${party.ref}'),
                     party: party,
                     consumptionOnly: widget.consumptionOnly,
-                    onOpen: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => _ActivityRecordDetail(
-                          party: party,
-                          consumptionOnly: widget.consumptionOnly,
+                    onOpen: () async {
+                      if (party.bookingStatus == 'pending' ||
+                          party.bookingStatus == 'paying') {
+                        await openInvitedTogetherActivity(context, party.ref);
+                        if (mounted) await _load();
+                        return;
+                      }
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => _ActivityRecordDetail(
+                            party: party,
+                            consumptionOnly: widget.consumptionOnly,
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 if (_loading)
                   const Padding(
@@ -481,6 +519,8 @@ String _schedule(BuildContext context, TogetherParty party) {
 }
 
 enum _ActivityStatus {
+  pending(_RecordLabel.pending),
+  paying(_RecordLabel.paying),
   confirmed(_RecordLabel.confirmed),
   upcoming(_RecordLabel.upcoming),
   attended(_RecordLabel.attended),
@@ -493,6 +533,8 @@ enum _ActivityStatus {
 }
 
 _ActivityStatus _status(TogetherParty party, bool consumptionOnly) {
+  if (party.bookingStatus == 'pending') return _ActivityStatus.pending;
+  if (party.bookingStatus == 'paying') return _ActivityStatus.paying;
   if (party.bookingStatus == 'refunded') return _ActivityStatus.refunded;
   if (party.bookingStatus == 'cancelled') return _ActivityStatus.cancelled;
   if (consumptionOnly) return _ActivityStatus.confirmed;
@@ -501,6 +543,8 @@ _ActivityStatus _status(TogetherParty party, bool consumptionOnly) {
 }
 
 enum _RecordLabel {
+  pending('待付款|Pending|待付款|รอชำระเงิน'),
+  paying('付款核对中|Verifying payment|付款核對中|ตรวจสอบการชำระเงิน'),
   reservations('我的预约|My reservations|我的預約|การจองของฉัน'),
   reservationDetail('预约详情|Reservation details|預約詳情|รายละเอียดการจอง'),
   orderDetail('活动订单|Activity order|活動訂單|คำสั่งซื้อกิจกรรม'),

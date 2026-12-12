@@ -108,6 +108,7 @@ class TogetherParty {
     this.bookingPayableMinor,
     this.hostAvatar,
     this.hostIntroduction = '',
+    this.sessions = const [],
     this.cardKicker,
     this.cardLayout = 'editorial',
     this.cardPublisher,
@@ -154,6 +155,7 @@ class TogetherParty {
   final String? storeLogo;
   final String? hostAvatar;
   final String hostIntroduction;
+  final List<({String ref, DateTime startsAt})> sessions;
   final String? cardKicker, cardPublisher;
   final String cardLayout;
   final String? cardStoreName, cardStoreSubtitle;
@@ -208,6 +210,7 @@ class TogetherParty {
     storeLogo: storeLogo,
     hostAvatar: hostAvatar,
     hostIntroduction: hostIntroduction,
+    sessions: sessions,
     cardKicker: cardKicker,
     cardLayout: cardLayout,
     cardPublisher: cardPublisher,

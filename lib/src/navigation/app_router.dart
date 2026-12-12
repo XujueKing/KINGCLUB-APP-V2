@@ -1,4 +1,6 @@
 import '../features/club/presentation/together_entry_page.dart';
+import '../features/club/presentation/together_activity_page.dart';
+import '../features/club/data/together_activity_invite.dart';
 import '../features/club/presentation/member_activity_records_page.dart';
 import '../features/commerce/presentation/live_order_payment_page.dart';
 import '../features/commerce/data/ordering_order_repository.dart';
@@ -180,7 +182,9 @@ GoRouter appRouter(Ref ref) {
     'KINGCLUB_INITIAL_LOCATION',
     defaultValue: '/auth/bootstrap',
   );
-  final router = GoRouter(
+  String? pendingInvitation;
+  late final GoRouter router;
+  router = GoRouter(
     initialLocation:
         previewLocation == '/auth/bootstrap' &&
             ref.read(authenticatedMemberProvider)?.canEnterApp == true
@@ -188,6 +192,15 @@ GoRouter appRouter(Ref ref) {
         : previewLocation,
     routes: [
       ...$appRoutes,
+      GoRoute(
+        path: '/v1/:activityRef',
+        redirect: (_, state) {
+          pendingInvitation = TogetherActivityInvite.fromMessage(
+            state.uri.toString(),
+          )?.ref;
+          return '/home';
+        },
+      ),
       GoRoute(
         path: '/feature-unavailable',
         pageBuilder: (context, state) => MaterialPage<void>(
@@ -239,6 +252,18 @@ GoRouter appRouter(Ref ref) {
           state.uri.path == '/home' &&
           ref.read(authenticatedMemberProvider)?.canEnterApp != true) {
         return '/auth/bootstrap';
+      }
+      if (state.uri.path == '/home' &&
+          pendingInvitation != null &&
+          member?.canEnterApp == true) {
+        final activityRef = pendingInvitation!;
+        pendingInvitation = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final navigator = router.routerDelegate.navigatorKey.currentState;
+          if (navigator?.mounted == true) {
+            openInvitedTogetherActivity(navigator!.context, activityRef);
+          }
+        });
       }
       return null;
     },

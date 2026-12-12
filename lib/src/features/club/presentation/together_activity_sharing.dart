@@ -74,6 +74,7 @@ Future<void> showLiveActivityInvitation(
     invitation.title,
     invitation.schedule,
     invitation.store,
+    invitation.publicLink,
   ].where((line) => line.isNotEmpty).join('\n');
   try {
     final opened = await const MethodChannel('kingclub/activity-share')
