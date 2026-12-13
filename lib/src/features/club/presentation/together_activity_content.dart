@@ -99,6 +99,80 @@ class _TogetherActivityRosterState extends State<TogetherActivityRoster> {
   }
 }
 
+class FridayRoster extends StatelessWidget {
+  const FridayRoster({super.key, required this.party});
+  final TogetherParty party;
+
+  @override
+  Widget build(BuildContext context) {
+    final slots = List<TogetherParticipant?>.filled(16, null, growable: true);
+    var male = 0, female = 8;
+    for (final member in party.participants) {
+      if (member.gender == TogetherGender.male && male < 8) {
+        slots[male++] = member;
+      } else if (member.gender == TogetherGender.female && female < 16) {
+        slots[female++] = member;
+      } else {
+        slots.add(member);
+      }
+    }
+    return TogetherActivityRoster(
+      key: ValueKey(party.ref),
+      date: togetherActivityDateLabel(party.startsAt),
+      length: slots.length,
+      avatar: (index, size) {
+        final member = slots[index];
+        if (member != null) {
+          return TogetherMemberAvatar(
+            member: member,
+            size: size,
+            borderRadius: BorderRadius.zero,
+            onTap: member.account != null
+                ? null
+                : () => showModalBottomSheet<void>(
+                    context: context,
+                    backgroundColor: const Color(0xff2b2826),
+                    builder: (_) => SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('成员资料'),
+                            const SizedBox(height: 20),
+                            TogetherMemberAvatar(member: member, size: 88),
+                            const SizedBox(height: 12),
+                            Text(
+                              member.name,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 6),
+                            Text('${party.theme} · 已预定'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+          );
+        }
+        final boy = index < 8;
+        return ColoredBox(
+          color: boy ? const Color(0xff262e41) : const Color(0xff3d2836),
+          child: Center(
+            child: Image.asset(
+              boy
+                  ? 'assets/legacy/friendship/man3.png'
+                  : 'assets/legacy/friendship/woman3.png',
+              height: size * .52,
+              semanticLabel: boy ? '男生空位' : '女生空位',
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class TogetherPublicRoster extends StatelessWidget {
   const TogetherPublicRoster({super.key, required this.party, this.onInvite});
 

@@ -125,6 +125,7 @@ class _TogetherPlayPageState extends State<TogetherPlayPage>
       final matching = items
           .where(
             (p) =>
+                p.visibleInFeed &&
                 p.cityCode == widget.cityCode &&
                 DateUtils.isSameDay(p.startsAt, date),
           )

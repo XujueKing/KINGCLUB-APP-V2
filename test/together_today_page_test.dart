@@ -30,6 +30,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
   bool ended = false;
   String? cardPublisher;
   int detailCalls = 0;
+  final sessions = <String, TogetherParty>{};
   @override
   Future<TogetherFeedPage> feed({
     required TogetherFeedView view,
@@ -56,6 +57,7 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
   @override
   Future<TogetherParty> detail(String ref) async {
     detailCalls++;
+    if (sessions.containsKey(ref)) return sessions[ref]!;
     if (failDetail) throw StateError('offline');
     return old.fixture(
       ref: ref,
@@ -480,32 +482,135 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
   });
-  testWidgets('ended recommendation stays visible and opens read-only detail', (
+  testWidgets('Friday reservation replaces the matching placeholder in place', (
     tester,
   ) async {
-    var joins = 0;
-    await mount(tester, Feed()..ended = true, join: (_) async => joins++);
-    expect(find.text('已结束'), findsOneWidget);
-    final button = find.byKey(const ValueKey('together-join-future'));
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-
-    final detail = find.byType(TogetherActivityPage);
-    expect(detail, findsOneWidget);
-    final action = tester.widget<TogetherActivityAction>(
-      find.descendant(
-        of: detail,
-        matching: find.byType(TogetherActivityAction),
+    Future<void> show(List<TogetherParticipant> members) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FridayRoster(party: old.fixture(participants: members)),
+        ),
       ),
     );
-    expect(action.label, '已结束');
-    expect(action.onPressed, isNull);
-    await tester.tap(find.byKey(const ValueKey('together-close-detail')));
+    await show([]);
+    final women = find.bySemanticsLabel('女生空位');
+    expect(women, findsNWidgets(8));
+    final slot = tester.getCenter(women.first);
+    await show([
+      const TogetherParticipant(name: '小雨', gender: TogetherGender.female),
+    ]);
+    expect(women, findsNWidgets(7));
+    expect(find.bySemanticsLabel('男生空位'), findsNWidgets(8));
+    expect(tester.getCenter(find.bySemanticsLabel('小雨')), slot);
+    await tester.tapAt(slot);
     await tester.pumpAndSettle();
-    await tester.tap(button);
+    expect(find.text('成员资料'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Friday schedule opens the original invitation sheet from the footer',
+    (tester) async {
+      final party = old
+          .fixture(theme: fridayInvitationReviewTitle)
+          .scheduleAt(DateTime(2026, 12, 18, 20));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KingTheme.dark,
+          home: TogetherActivityPage(
+            party: party,
+            repository: Feed(),
+            onJoin: (_) async {},
+            onAdmission: (_) async {},
+            onViewed: () {},
+            initialReadComplete: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('分享'));
+      await tester.pumpAndSettle();
+      for (final label in [
+        '分享至',
+        'Kingclub好友',
+        '微信好友',
+        '朋友圈',
+        '复制链接',
+        '意见反馈',
+        '更多',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.text('复制链接'));
+      await tester.pumpAndSettle();
+      expect(find.text('本场尚未生成活动链接'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Friday swipe loads the selected session by ref', (tester) async {
+    const title = '99元周五卡颜派对';
+    final feed = Feed();
+    for (final day in [2, 9]) {
+      feed.sessions['day$day'] = old.fixture(
+        ref: 'day$day',
+        day: day,
+        theme: title,
+        cardKicker: '周五',
+        description: '场次$day',
+      );
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        home: TogetherActivityPage(
+          party: feed.sessions.values.first,
+          feed: feed.sessions.values.toList(),
+          repository: feed,
+          onJoin: (_) async {},
+          onAdmission: (_) async {},
+          onViewed: () {},
+          initialReadComplete: true,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(detail, findsOneWidget);
-    expect(joins, 0);
+    expect(find.textContaining('本场时间'), findsNothing);
+    final heroDate = find.byKey(const ValueKey('together-kicker-day2'));
+    final origin = tester.getTopLeft(heroDate);
+    final finger = await tester.startGesture(const Offset(300, 180));
+    await finger.moveBy(const Offset(-72, 0));
+    await tester.pump();
+    await finger.moveBy(const Offset(-48, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(heroDate).dx, lessThan(origin.dx));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(heroDate), origin);
+    for (final dx in [-200.0, 200.0]) {
+      await tester.dragFrom(const Offset(300, 180), Offset(dx, 0));
+      await tester.pumpAndSettle();
+      expect(find.text(dx < 0 ? '场次9' : '场次2'), findsWidgets);
+    }
+  });
+
+  test('Friday calendar rolls at closing time in Beijing', () {
+    final oldParty = old.fixture(day: 2, state: TogetherJoinState.closed);
+    final start = oldParty.nextFridayStart(DateTime.utc(2026, 12, 14));
+    expect(start, DateTime(2026, 12, 18, 21));
+    expect(oldParty.nextFridayStart(DateTime.utc(2026, 12, 18, 17, 59)), start);
+    expect(
+      oldParty.nextFridayStart(DateTime.utc(2026, 12, 18, 18)),
+      DateTime(2026, 12, 25, 21),
+    );
+    final schedule = oldParty.scheduleAt(start);
+    expect(schedule.ref, 'fri_20261218_fixture-store');
+    expect(schedule.canAct, isFalse);
+    expect(schedule.participants, isEmpty);
+  });
+
+  testWidgets('ended recommendation is hidden', (tester) async {
+    await mount(tester, Feed()..ended = true, join: (_) async {});
+    expect(find.text('已结束'), findsNothing);
+    expect(find.byKey(const ValueKey('together-compact-future')), findsNothing);
   });
   testWidgets('unselected cards stay hidden through both opaque transitions', (
     tester,

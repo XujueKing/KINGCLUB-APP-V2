@@ -377,6 +377,7 @@ class SecureTogetherPlayRepository
       feeMode: fee,
       priceMinor: _money(r['priceCents']),
       activityEnded: ended && r['partyStatus'] != 'cancelled',
+      activityCancelled: r['partyStatus'] == 'cancelled',
       state: r['partyStatus'] == 'cancelled'
           ? TogetherJoinState.cancelled
           : bookingStatus == 'paid'

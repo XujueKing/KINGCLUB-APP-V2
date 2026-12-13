@@ -86,6 +86,8 @@ class TogetherParty {
     required this.priceMinor,
     required this.state,
     this.activityEnded = false,
+    this.scheduleOnly = false,
+    this.activityCancelled = false,
     required this.description,
     required this.rules,
     this.backgroundUrl,
@@ -134,6 +136,66 @@ class TogetherParty {
   final bool merchantHost;
   final bool collaboratorHost;
   final bool activityEnded;
+  final bool scheduleOnly;
+  DateTime nextFridayStart(DateTime now) {
+    final local = now.toUtc().add(const Duration(hours: 8));
+    final day = local.day + (DateTime.friday - local.weekday + 7) % 7;
+    final friday = DateTime(
+      local.year,
+      local.month,
+      day,
+      startsAt.hour,
+      startsAt.minute,
+    );
+    final previous = friday.subtract(const Duration(days: 7));
+    final venueNow = DateTime(
+      local.year,
+      local.month,
+      local.day,
+      local.hour,
+      local.minute,
+    );
+    return previous.add(endsAt.difference(startsAt)).isAfter(venueNow)
+        ? previous
+        : friday;
+  }
+
+  // A calendar entry cannot inherit bookings or tickets from the template.
+  TogetherParty scheduleAt(DateTime start) => TogetherParty(
+    ref:
+        'fri_${start.toIso8601String().substring(0, 10).replaceAll('-', '')}_$storeRef',
+    scheduleOnly: true,
+    theme: theme,
+    cityCode: cityCode,
+    cityName: cityName,
+    storeRef: storeRef,
+    storeName: storeName,
+    startsAt: start,
+    endsAt: start.add(endsAt.difference(startsAt)),
+    hostName: hostName,
+    merchantHost: merchantHost,
+    collaboratorHost: collaboratorHost,
+    place: place,
+    capacity: capacity,
+    participants: const [],
+    feeMode: feeMode,
+    priceMinor: priceMinor,
+    state: TogetherJoinState.available,
+    description: description,
+    rules: rules,
+    backgroundUrl: backgroundUrl,
+    posterUrl: posterUrl,
+    posterUrls: posterUrls,
+    storeLogo: storeLogo,
+    hostAvatar: hostAvatar,
+    hostIntroduction: hostIntroduction,
+    cardLayout: cardLayout,
+    cardPublisher: cardPublisher,
+    cardStoreName: cardStoreName,
+    cardStoreSubtitle: cardStoreSubtitle,
+  );
+  final bool activityCancelled;
+  bool get visibleInFeed => !hasEnded && !activityCancelled;
   String get publisherLabel => merchantHost
       ? '商家'
       : collaboratorHost
@@ -202,6 +264,7 @@ class TogetherParty {
     priceMinor: priceMinor,
     state: state,
     activityEnded: activityEnded,
+    activityCancelled: activityCancelled,
     description: description,
     rules: rules,
     backgroundUrl: backgroundUrl,
@@ -283,6 +346,7 @@ class TogetherParty {
     TogetherJoinState.cancelled => '已取消',
   };
   bool get canAct =>
+      !scheduleOnly &&
       (eligible != false || hasAdmissionTicket) &&
       const {
         TogetherJoinState.available,

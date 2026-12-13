@@ -16,6 +16,7 @@ import '../../../core/design_system/king_checkout.dart';
 import '../../../core/design_system/king_components.dart';
 import '../data/secure_together_play_repository.dart';
 import '../data/together_play.dart';
+import '../data/friday_invitation_review_bookings.dart';
 import 'reservation_components.dart';
 import 'together_play_page.dart' show togetherTimeRange;
 import 'together_ticket_page.dart';
@@ -323,7 +324,9 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
       backgroundColor: kingCheckoutBackground,
       appBar: kingAppBar(
         context: context,
-        title: const Text('确认报名'),
+        title: Text(
+          party.theme.trim() == fridayInvitationReviewTitle ? '确认付款' : '确认报名',
+        ),
         backgroundColor: kingCheckoutBackground,
         foregroundColor: Colors.white,
         leading: KingBackButton(onPressed: () => Navigator.pop(context)),
@@ -357,6 +360,8 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                 const SizedBox(height: 12),
                 reservationRow('活动', party.theme),
                 reservationRow('活动时间', togetherTimeRange(party)),
+                if (party.scheduleOnly && b == null)
+                  reservationRow('活动标价', party.priceLabel),
                 if (seatChoice case final choice?)
                   reservationRow(
                     '位置',
