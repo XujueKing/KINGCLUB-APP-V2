@@ -52,7 +52,8 @@ jobs:
           test -n "$KINGCLUB_TENCENT_MAP_KEY" && [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,8}$ ]] &&
           flutter build ipa --release
           --build-number="$BUILD_NUMBER" --build-name=1.2.0
-          --dart-define=KINGCLUB_API_BASE_URL=https://test.wuyexin.cn/kingclub-v2
+          --dart-define=KINGCLUB_API_BASE_URL=https://api.wuyexin.cn/kingclub-v2
+          --dart-define=KINGCLUB_COMMERCE_API_BASE_URL=https://api.wuyexin.cn/commerce
           --dart-define=KINGCLUB_IOS_WECHAT_PAYMENT=true
           --dart-define=KINGCLUB_IOS_SYSTEM_CALLS=${{ inputs.system_calls }}
           --dart-define=KINGCLUB_TENCENT_MAP_KEY="$KINGCLUB_TENCENT_MAP_KEY"

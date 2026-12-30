@@ -73,7 +73,7 @@ void main() {
     expect(find.text('888'), findsNothing);
     expect(find.textContaining('请按时到场'), findsNothing);
     expect(find.text('发起组局'), findsNothing);
-    expect(find.text('今日'), findsOneWidget);
+    expect(find.text('推荐'), findsOneWidget);
     expect(find.byKey(const ValueKey('today-menu')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

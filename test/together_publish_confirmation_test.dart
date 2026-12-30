@@ -68,6 +68,16 @@ void main() {
         );
         final draft = TogetherPartyDraft(
           official: official,
+          tablePool: official
+              ? const [
+                  TogetherTable(
+                    ref: 'booth',
+                    storeRef: 'store',
+                    name: 'A01',
+                    maximumSeats: 10,
+                  ),
+                ]
+              : const [],
           theme: '活动',
           cityCode: '430200',
           store: store,
