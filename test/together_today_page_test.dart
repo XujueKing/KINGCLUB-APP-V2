@@ -282,6 +282,66 @@ void main() {
     },
   );
 
+  testWidgets('cancelled Friday bookings reflect the actual refund state', (
+    tester,
+  ) async {
+    final repo = Feed();
+    for (final (view, status, used, label) in [
+      (TogetherFeedView.history, 'paid', false, '退款中'),
+      (TogetherFeedView.purchases, 'refunded', false, '已退款'),
+      (TogetherFeedView.purchases, 'pending', false, '已取消'),
+      (TogetherFeedView.history, 'paid', true, '已使用'),
+      (TogetherFeedView.purchases, 'paid', false, '退款中'),
+    ]) {
+      repo.sessions['future'] = old.fixture(
+        theme: '周五活动',
+        weeklyFriday: true,
+        activityCancelled: true,
+        state: TogetherJoinState.cancelled,
+        bookingStatus: status,
+        admissionUsed: used,
+        bookingRef: 'friday-booking',
+        bookingPayableMinor: 9900,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TogetherMemberActivityPage(
+            key: ValueKey((view, status, used)),
+            view: view,
+            repository: repo,
+            onAdmission: (_) async {},
+            onJoin: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('周五活动'));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      expect(find.text('查看入场券'), findsNothing);
+      expect(find.text('继续付款'), findsNothing);
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: kingSupportedLocales.first,
+        supportedLocales: kingSupportedLocales,
+        localizationsDelegates: kingLocalizationDelegates,
+        home: Scaffold(
+          body: MemberActivityRecords(consumptionOnly: true, repository: repo),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('退款'));
+    await tester.pumpAndSettle();
+    expect(find.text('退款中'), findsOneWidget);
+    await tester.tap(find.text('周五活动'));
+    await tester.pumpAndSettle();
+    expect(find.text('退款中'), findsOneWidget);
+    expect(find.text('查看入场券'), findsNothing);
+    expect(find.text('查看活动'), findsNothing);
+  });
+
   testWidgets('Friday review keeps its layout and changes the weekly roster', (
     tester,
   ) async {

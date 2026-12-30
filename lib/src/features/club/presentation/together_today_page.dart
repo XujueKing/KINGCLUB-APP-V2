@@ -734,10 +734,11 @@ class _TogetherMemberActivityPageState
                         ),
                         children: [
                           ListTile(
-                            title: Text(switch (party.bookingStatus) {
+                            title: Text(switch (party.bookingRecordStatus) {
                               'paid' => party.admissionUsed ? '已使用' : '已付款',
                               'pending' => '待付款',
                               'paying' => '付款确认中',
+                              'refunding' => '退款中',
                               'refunded' => '已退款',
                               'cancelled' => '已取消',
                               _ => '记录详情',
@@ -751,14 +752,13 @@ class _TogetherMemberActivityPageState
                                     '报价 ¥${moneyCents(party.bookingPayableMinor!)}',
                                   ),
                           ),
-                          if (party.hasAdmissionTicket)
+                          if (party.hasActiveTicket)
                             TextButton(
                               onPressed: () => widget.onAdmission(party),
                               child: const Text('查看入场券'),
                             ),
-                          if (party.bookingStatus == 'paying' ||
-                              (party.actionState ==
-                                      TogetherJoinState.pendingPayment &&
+                          if (party.bookingRecordStatus == 'paying' ||
+                              (party.bookingRecordStatus == 'pending' &&
                                   party.bookingOpen))
                             TextButton(
                               onPressed: () async {

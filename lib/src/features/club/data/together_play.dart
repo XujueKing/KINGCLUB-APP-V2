@@ -335,6 +335,8 @@ class TogetherParty {
 
   /// Confirmed participation; pending payment is never an admission ticket.
   bool get hasAdmissionTicket => state == TogetherJoinState.joined;
+  bool get hasActiveTicket =>
+      hasAdmissionTicket && !activityCancelled && !hasEnded && !admissionUsed;
   bool get hasEnded => activityEnded || state == TogetherJoinState.closed;
   bool get hasAssignedTable =>
       hasAdmissionTicket &&
@@ -346,6 +348,14 @@ class TogetherParty {
   final int? personalPriceMinor;
   final int? confirmedCount;
   final String? bookingStatus;
+  // Cancellation precedes the refund. Keep the original payment state intact.
+  String? get bookingRecordStatus {
+    if (!activityCancelled || bookingStatus == 'refunded' || admissionUsed) {
+      return bookingStatus;
+    }
+    return weeklyFriday && bookingStatus == 'paid' ? 'refunding' : 'cancelled';
+  }
+
   final String? bookingRef;
   final int? bookingPayableMinor;
   int get participantCount => confirmedCount ?? participants.length;

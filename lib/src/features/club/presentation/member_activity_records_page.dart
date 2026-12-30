@@ -133,6 +133,9 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
 
   bool _included(TogetherParty party) {
     if (party.bookingRef == null) return false;
+    if (party.activityCancelled) {
+      return !widget.consumptionOnly || (party.bookingPayableMinor ?? 0) > 0;
+    }
     final status = party.bookingStatus;
     if (widget.consumptionOnly) {
       if (status == 'pending' || status == 'paying') {
@@ -168,6 +171,9 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
               status == _ActivityStatus.paying) ||
           (_filter == _ActivityStatus.finished &&
               status == _ActivityStatus.attended) ||
+          (status == _ActivityStatus.refunding &&
+              (_filter == _ActivityStatus.refunded ||
+                  _filter == _ActivityStatus.cancelled)) ||
           (_filter == _ActivityStatus.cancelled &&
               status == _ActivityStatus.refunded);
     });
@@ -178,12 +184,11 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
           onSelected: (index) => setState(() => _filter = filters[index]),
           labels: [
             for (final filter in filters)
-              _label(
-                context,
-                filter == _ActivityStatus.finished
-                    ? _RecordLabel.completed
-                    : filter?.label ?? _RecordLabel.all,
-              ),
+              _label(context, switch (filter) {
+                _ActivityStatus.finished => _RecordLabel.completed,
+                _ActivityStatus.refunded => _RecordLabel.refunds,
+                _ => filter?.label ?? _RecordLabel.all,
+              }),
           ],
         ),
         Expanded(
@@ -200,7 +205,7 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
                     consumptionOnly: widget.consumptionOnly,
                     onOpen: () async {
                       final repository = _repository;
-                      if (party.bookingStatus == 'paying' &&
+                      if (party.bookingRecordStatus == 'paying' &&
                           repository is SecureTogetherPlayRepository) {
                         await Navigator.of(context).push<void>(
                           MaterialPageRoute(
@@ -213,7 +218,7 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
                         if (mounted) await _load();
                         return;
                       }
-                      if (party.bookingStatus == 'pending') {
+                      if (party.bookingRecordStatus == 'pending') {
                         await openInvitedTogetherActivity(context, party.ref);
                         if (mounted) await _load();
                         return;
@@ -369,8 +374,6 @@ class _ActivityRecordDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = _status(party, consumptionOnly);
     final poster = party.detailPosters.firstOrNull;
-    final hasActiveTicket =
-        party.hasAdmissionTicket && !party.hasEnded && !party.admissionUsed;
     final amount = party.bookingPayableMinor;
     return Scaffold(
       backgroundColor: memberRecordsBackground,
@@ -432,7 +435,7 @@ class _ActivityRecordDetail extends StatelessWidget {
               ],
             ),
           ),
-          if (hasActiveTicket &&
+          if (party.hasActiveTicket &&
               !consumptionOnly &&
               amount != null &&
               amount > 0) ...[
@@ -465,19 +468,21 @@ class _ActivityRecordDetail extends StatelessWidget {
               party.bookingRef!,
             ),
           ),
-          const SizedBox(height: 16),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: memberRecordsAccent,
-              side: const BorderSide(color: memberRecordsLine),
-              minimumSize: const Size(0, 45),
+          if (!party.activityCancelled) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: memberRecordsAccent,
+                side: const BorderSide(color: memberRecordsLine),
+                minimumSize: const Size(0, 45),
+              ),
+              onPressed: () => openInvitedTogetherActivity(context, party.ref),
+              child: Text(_label(context, _RecordLabel.activity)),
             ),
-            onPressed: () => openInvitedTogetherActivity(context, party.ref),
-            child: Text(_label(context, _RecordLabel.activity)),
-          ),
+          ],
         ],
       ),
-      bottomNavigationBar: consumptionOnly && hasActiveTicket
+      bottomNavigationBar: consumptionOnly && party.hasActiveTicket
           ? SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: FilledButton(
@@ -541,6 +546,7 @@ enum _ActivityStatus {
   attended(_RecordLabel.attended),
   finished(_RecordLabel.finished),
   cancelled(_RecordLabel.cancelled),
+  refunding(_RecordLabel.refunding),
   refunded(_RecordLabel.refunded);
 
   const _ActivityStatus(this.label);
@@ -548,10 +554,12 @@ enum _ActivityStatus {
 }
 
 _ActivityStatus _status(TogetherParty party, bool consumptionOnly) {
-  if (party.bookingStatus == 'pending') return _ActivityStatus.pending;
-  if (party.bookingStatus == 'paying') return _ActivityStatus.paying;
-  if (party.bookingStatus == 'refunded') return _ActivityStatus.refunded;
-  if (party.bookingStatus == 'cancelled') return _ActivityStatus.cancelled;
+  final status = party.bookingRecordStatus;
+  if (status == 'pending') return _ActivityStatus.pending;
+  if (status == 'paying') return _ActivityStatus.paying;
+  if (status == 'refunding') return _ActivityStatus.refunding;
+  if (status == 'refunded') return _ActivityStatus.refunded;
+  if (status == 'cancelled') return _ActivityStatus.cancelled;
   if (consumptionOnly) return _ActivityStatus.confirmed;
   if (party.admissionUsed) return _ActivityStatus.attended;
   return party.hasEnded ? _ActivityStatus.finished : _ActivityStatus.upcoming;
@@ -570,6 +578,8 @@ enum _RecordLabel {
   finished('已结束|Ended|已結束|สิ้นสุดแล้ว'),
   completed('已完成|Completed|已完成|เสร็จสิ้น'),
   cancelled('已取消|Cancelled|已取消|ยกเลิกแล้ว'),
+  refunds('退款|Refunds|退款|การคืนเงิน'),
+  refunding('退款中|Refund pending|退款中|กำลังคืนเงิน'),
   refunded('已退款|Refunded|已退款|คืนเงินแล้ว'),
   retry(
     '暂时无法加载，点击重试|Could not load. Try again.|暫時無法載入，點擊重試|โหลดไม่ได้ ลองอีกครั้ง',
