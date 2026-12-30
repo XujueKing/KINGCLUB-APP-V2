@@ -98,9 +98,11 @@ class _MyProfilePageState extends State<MyProfilePage> {
     final generation = ++_merchantEpoch;
     try {
       final r = await call({'action': 'context'});
-      final stores = (r['stores'] as List)
-          .map((x) => Map<String, dynamic>.from(x as Map))
-          .toList();
+      final stores = [
+        ...r['stores'] as List,
+        for (final store in (r['activityStores'] as List? ?? const []))
+          {...store as Map, 'activityOnly': true},
+      ].map((x) => Map<String, dynamic>.from(x as Map)).toList();
       if (mounted && generation == _merchantEpoch) {
         setState(() => _merchantStores = stores);
       }

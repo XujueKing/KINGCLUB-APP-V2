@@ -1430,6 +1430,23 @@ class _MerchantState extends State<_MerchantPage> {
             _button(
               reservationText(
                 c,
+                '活动管理员|Activity managers|活動管理員|ผู้จัดการกิจกรรม',
+              ),
+              () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => _ActivityAccess(
+                    store: widget.store,
+                    call: widget.call,
+                    owner: true,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            _button(
+              reservationText(
+                c,
                 '发布AA邀请|Publish AA invitation|發布AA邀請|เผยแพร่คำเชิญ AA',
               ),
               () => Navigator.of(context).push<String>(
@@ -1598,7 +1615,185 @@ Future<void> openMerchantPlatform(
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
-      builder: (_) => _MerchantPage(store: selected!, call: api),
+      builder: (_) => selected!['activityOnly'] == true
+          ? _ActivityAccess(store: selected, call: api, owner: false)
+          : _MerchantPage(store: selected, call: api),
+    ),
+  );
+}
+
+class _ActivityAccess extends StatefulWidget {
+  const _ActivityAccess({
+    required this.store,
+    required this.call,
+    required this.owner,
+  });
+  final Map<String, dynamic> store;
+  final PartnerCall call;
+  final bool owner;
+  @override
+  State<_ActivityAccess> createState() => _ActivityAccessState();
+}
+
+class _ActivityAccessState extends State<_ActivityAccess> {
+  final member = TextEditingController();
+  String get shop => widget.store['ref'] as String;
+  String get name => widget.store['name'] as String;
+  String t(String s) => reservationText(context, s);
+  String get scope => t(
+    '发布活动、周五排期、选桌与开售|Publish events, schedule Fridays, select tables and open bookings|發佈活動、週五排期、選桌與開售|เผยแพร่กิจกรรม จัดตารางวันศุกร์ เลือกโต๊ะและเปิดจอง',
+  );
+  List<String> managers = [];
+  bool busy = false, failed = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.owner) load();
+  }
+
+  @override
+  void dispose() {
+    member.dispose();
+    super.dispose();
+  }
+
+  Future<void> load({String? id, bool enable = false}) async {
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final result = await widget.call({
+        'action': id == null ? 'activity_managers' : 'activity_manager_set',
+        'storeRef': shop,
+        if (id != null) ...{'memberId': id, 'enabled': enable},
+      });
+      if (!mounted) return;
+      managers = (result['managers'] as List).cast<String>();
+      if (enable) member.clear();
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> change(String id, bool enable) async {
+    if (!RegExp(r'^KM[0-9A-Z]{1,62}$').hasMatch(id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              '请填写正确的会员号|Enter a valid member ID|請填寫正確的會員號|กรอกรหัสสมาชิกที่ถูกต้อง',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    final label = enable ? t('授权|Grant|授權|อนุญาต') : t('撤销|Revoke|撤銷|เพิกถอน');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('$label · $id'),
+        content: Text('$name\n$scope'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(MaterialLocalizations.of(c).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(label),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) await load(id: id, enable: enable);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xff111111),
+    appBar: kingAppBar(
+      context: context,
+      title: _title(
+        context,
+        t('活动管理员|Activity managers|活動管理員|ผู้จัดการกิจกรรม'),
+      ),
+      centerTitle: true,
+      foregroundColor: Colors.white,
+    ),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          name,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        Text(scope, style: const TextStyle(color: _gold)),
+        const SizedBox(height: 24),
+        if (widget.owner) ...[
+          TextField(
+            controller: member,
+            enabled: !busy,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: t('会员号|Member ID|會員號|รหัสสมาชิก'),
+              hintText: 'KM…',
+            ),
+          ),
+          const SizedBox(height: 16),
+          _button(
+            t('添加管理员|Add manager|新增管理員|เพิ่มผู้จัดการ'),
+            busy ? null : () => change(member.text.trim().toUpperCase(), true),
+          ),
+          if (busy) const LinearProgressIndicator(),
+          if (failed)
+            TextButton(
+              onPressed: () => load(),
+              child: Text(
+                t(
+                  '操作失败，核对权限和会员号后点击刷新|Check access and member ID, tap to reload|操作失敗，核對權限和會員號後點擊刷新|ตรวจสอบรหัสและสิทธิ์ แตะเพื่อรีเฟรช',
+                ),
+              ),
+            ),
+          for (final id in managers)
+            ListTile(
+              title: Text(id),
+              trailing: TextButton(
+                onPressed: busy ? null : () => change(id, false),
+                child: Text(t('撤销|Revoke|撤銷|เพิกถอน')),
+              ),
+            ),
+        ] else ...[
+          _button(
+            t('发布AA邀请|Publish AA invitation|發布AA邀請|เผยแพร่คำเชิญ AA'),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute<String>(
+                builder: (_) => PartyPublisherPage(storeRef: shop),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _button(
+            t('周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    FridaySchedulePage(storeRef: shop, storeName: name),
+              ),
+            ),
+          ),
+        ],
+      ],
     ),
   );
 }

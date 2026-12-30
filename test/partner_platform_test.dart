@@ -44,6 +44,37 @@ Widget app(
 );
 void main() {
   testWidgets(
+    'delegated activity manager only sees publishing and scheduling',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: const [Locale('zh')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => openMerchantPlatform(
+                context,
+                [
+                  {'ref': 'store', 'name': '测试门店', 'activityOnly': true},
+                ],
+                call: (_) async => throw StateError('Unexpected merchant call'),
+              ),
+              child: const Text('进入'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('进入'));
+      await tester.pumpAndSettle();
+      expect(find.text('发布AA邀请'), findsOneWidget);
+      expect(find.text('周五排期'), findsOneWidget);
+      expect(find.text('添加管理员'), findsNothing);
+      expect(find.byType(FilledButton), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
     'application verifies KM referrer and sends selected recommendation',
     (tester) async {
       HomeCitySession.current = const HomeCity(
