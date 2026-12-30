@@ -11,6 +11,37 @@ String togetherActivityDateLabel(DateTime date) {
   return '星期${weekdays[date.weekday - 1]} ${date.month}月${date.day}日';
 }
 
+class TogetherStatusBarShade extends StatelessWidget {
+  const TogetherStatusBarShade({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).top;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: inset == 0 ? 0 : inset + 18,
+      child: const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xdd000000),
+                Color(0xaa000000),
+                Colors.transparent,
+              ],
+              stops: [0, .5, 1],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class TogetherActivityRoster extends StatefulWidget {
   const TogetherActivityRoster({
     super.key,

@@ -60,8 +60,10 @@ class TogetherBooking {
     required this.ageSurchargeMinor,
     required this.payableMinor,
     this.checkout,
+    this.packageInfo,
   });
   final TogetherCheckoutOptions? checkout;
+  final TogetherPackageInfo? packageInfo;
   final String ref, partyRef, status;
   final int basePriceMinor, ageSurchargeMinor, payableMinor;
 }
@@ -250,6 +252,31 @@ class SecureTogetherPlayRepository
     }).toList();
   }
 
+  TogetherPackageInfo? _packageInfo(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is! Map) _invalid();
+    final count = raw['count'];
+    if (count is! int || count < 1 || count > 30) _invalid();
+    Map<String, String> localized(dynamic values) {
+      if (values is! Map) _invalid();
+      final texts = <String, String>{};
+      for (final key in const ['zh-CN', 'en', 'zh-TW', 'th']) {
+        final value = values[key];
+        if (value is String && value.trim().isNotEmpty) {
+          texts[key] = value.trim();
+        }
+      }
+      if (!texts.containsKey('zh-CN')) _invalid();
+      return texts;
+    }
+
+    return TogetherPackageInfo(
+      localized(raw['names']),
+      localized(raw['description']),
+      count,
+    );
+  }
+
   TogetherParty _party(dynamic value, {bool detail = false}) {
     if (value is! Map) _invalid();
     final r = value;
@@ -430,6 +457,7 @@ class SecureTogetherPlayRepository
           ? TogetherJoinState.cancelled
           : TogetherJoinState.available,
       description: _text(r['description']),
+      packageInfo: _packageInfo(r['packageInfo']),
       rules: r['eligibilityRules'] == null
           ? ''
           : r['eligibilityRules'] is Map
@@ -958,6 +986,7 @@ class SecureTogetherPlayRepository
       ref: booking.ref,
       partyRef: booking.partyRef,
       status: 'paid',
+      packageInfo: booking.packageInfo,
       basePriceMinor: booking.basePriceMinor,
       ageSurchargeMinor: booking.ageSurchargeMinor,
       payableMinor: booking.payableMinor,
@@ -1049,6 +1078,7 @@ class SecureTogetherPlayRepository
     final ref = _ref(result['bookingRef']);
     return TogetherBooking(
       ref: ref,
+      packageInfo: _packageInfo(result['packageInfo']),
       checkout: storeRef != null && status == 'pending'
           ? _checkoutOptions(result['checkout'], ref, storeRef, payable)
           : null,

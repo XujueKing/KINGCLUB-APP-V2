@@ -108,6 +108,55 @@ void main() {
       await expectLater(repo.feed(view: TogetherFeedView.recommendations,cityCode:'430200'), throwsA(anything));
     }
   });
+  test('package quantities belong to the event and checkout has its own data', () async {
+    const package = {
+      'names': {'zh-CN': '果饮套餐', 'en': 'Juice set'},
+      'description': {'zh-CN': '橙汁两瓶', 'en': 'Two bottles of orange juice'},
+      'count': 2,
+    };
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => session,
+      request: (id, params, _) async {
+        if (id == 'K261004001986') {
+          return {
+            'result': {
+              'item': {
+                ...row('party'),
+                'packageInfo': package,
+                'eligibility': {
+                  'eligible': true,
+                  'reasons': [],
+                  'payableCents': '15000',
+                },
+              },
+            },
+          };
+        }
+        expect(id, 'K261004001988');
+        return {
+          'result': {
+            'bookingRef': 'order',
+            'partyRef': 'party',
+            'status': 'pending',
+            'packageInfo': {...package, 'count': 3},
+            'quote': {
+              'currency': 'CNY',
+              'basePriceCents': '15000',
+              'ageSurchargeCents': '0',
+              'payableCents': '15000',
+            },
+          },
+        };
+      },
+    );
+    final detail = await repo.detail('party');
+    expect(detail.packageInfo!.summary('en'), contains('Two bottles of orange juice'));
+    expect(detail.packageInfo!.summary('zh-CN'), '果饮套餐 × 2 份（全场共享）\n橙汁两瓶');
+    final order = await repo.prepareBooking('party', requestRef: 'stable');
+    expect(order.packageInfo!.summary('zh-TW'), '果饮套餐 × 3 份（全場共享）\n橙汁两瓶');
+    expect(order.payableMinor, 15000);
+  });
+
   test('signed collaborator position is visible before payment; merchant position stays private', () async {
     for (final kind in ['official', 'collaborator']) {
       final repo = SecureTogetherPlayRepository(
@@ -132,6 +181,7 @@ void main() {
       expect(party.assignedTable, kind == 'collaborator' ? 'V8' : null);
       expect(party.participantCount, 4);
       expect(party.collaboratorHost, kind == 'collaborator');
+      expect(party.packageInfo, isNull);
       expect(party.hasAdmissionTicket, false);
       expect(party.hasAssignedTable, false);
     }

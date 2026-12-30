@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../auth/domain/auth_repository.dart';
+import '../../home/presentation/home_content_cards.dart' show homeLocale;
 import '../../../core/design_system/king_checkout.dart';
 import '../../../core/design_system/king_components.dart';
 import '../data/secure_together_play_repository.dart';
@@ -193,6 +194,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
       // Verify the original payment even after sales close.
       booking = TogetherBooking(
         ref: party.bookingRef!,
+        packageInfo: party.packageInfo,
         partyRef: party.ref,
         status: 'paying',
         basePriceMinor: party.bookingPayableMinor!,
@@ -320,6 +322,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     setState(() {
       booking = TogetherBooking(
         ref: b.ref,
+        packageInfo: b.packageInfo,
         partyRef: b.partyRef,
         status: result.status,
         basePriceMinor: b.basePriceMinor,
@@ -415,6 +418,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     final party = widget.party;
     final b = booking;
     final pending = b?.status == 'pending';
+    final package = b == null ? party.packageInfo : b.packageInfo;
     final options = pending ? checkout : null;
     final coupons = options?.coupons ?? const <TogetherCoupon>[];
     final coins = int.tryParse(coinsInput.text) ?? 0;
@@ -487,6 +491,29 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                 const SizedBox(height: 12),
                 reservationRow('活动', party.theme),
                 reservationRow('活动时间', togetherTimeRange(party)),
+                reservationRow(
+                  reservationText(
+                    context,
+                    '本人名额|My admission|本人名額|สิทธิ์เข้าร่วมของฉัน',
+                  ),
+                  reservationText(context, '1 人|1 person|1 人|1 คน'),
+                ),
+                if (package != null) ...[
+                  const Divider(color: Colors.white12),
+                  Text(
+                    reservationText(
+                      context,
+                      '活动套餐|Event package|活動套餐|แพ็กเกจกิจกรรม',
+                    ),
+                    style: const TextStyle(color: Colors.white60, fontSize: 15),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    package.summary(homeLocale(context)),
+                    style: const TextStyle(height: 1.5),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (party.scheduleOnly && b == null)
                   reservationRow(
                     party.personalQuoteLabel == null ? '活动标价' : '本人优惠前金额',

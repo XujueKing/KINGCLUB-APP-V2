@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../home/presentation/home_content_cards.dart' show homeLocale;
 import '../../commerce/presentation/store_home_page.dart';
 import '../../auth/data/auth_repository_provider.dart';
 
@@ -992,6 +993,10 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   @override
   Widget build(BuildContext context) {
     final seat = _party.mySeat;
+    final posters = _party.detailPosters;
+    final showPosters =
+        posters.length > 1 ||
+        (posters.isNotEmpty && posters.first != _party.cardCover);
     final motion =
         widget.entranceAnimation ?? const AlwaysStoppedAnimation(1.0);
     final contentOpacity = CurveTween(
@@ -1132,6 +1137,17 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                                 const SizedBox(height: 12),
                               ],
+                              if (_party.collaboratorHost &&
+                                  !_party.hasAdmissionTicket &&
+                                  _party.assignedTable != null) ...[
+                                Text(
+                                  '位置 ${_party.assignedTable} · 已加入 ${_party.participantCount}/${_party.capacity} 人',
+                                  style: const TextStyle(
+                                    color: Color(0xffd6c3aa),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               if (!_invitationReview &&
                                   _loaded &&
                                   !_loading &&
@@ -1172,6 +1188,25 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                             )
                                       : null,
                                 ),
+                              if (!_invitationReview &&
+                                  _loaded &&
+                                  showPosters) ...[
+                                const SizedBox(height: 26),
+                                TogetherPosters(
+                                  key: ValueKey((
+                                    _party.ref,
+                                    posters.join('\n'),
+                                  )),
+                                  urls: posters,
+                                ),
+                              ],
+                              if (_party.packageInfo case final info?) ...[
+                                const SizedBox(height: 26),
+                                TogetherActivitySection(
+                                  title: '活动套餐',
+                                  content: info.summary(homeLocale(context)),
+                                ),
+                              ],
                               if (_party.description.trim().isNotEmpty) ...[
                                 const SizedBox(height: 26),
                                 TogetherActivitySection(
@@ -1286,13 +1321,14 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                   ),
               ],
             ),
+            const TogetherStatusBarShade(),
             Positioned(
               top: MediaQuery.paddingOf(context).top + 8,
               right: 16,
               child: FadeTransition(
                 opacity: contentOpacity,
                 child: TogetherActivityClose(
-                  source: _party.detailPosters.firstOrNull,
+                  source: _party.cardCover,
                   cardKey: _cardBodyKey,
                   scroll: _scroll,
                   motion: motion,

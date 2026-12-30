@@ -678,6 +678,95 @@ void main() {
     },
   );
 
+  testWidgets('Friday poster swipes stay separate from switching weeks', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final feed = Feed();
+    feed.sessions['future'] = old.fixture(
+      ref: 'future',
+      year: 2099,
+      weeklyFriday: true,
+      sessions: [(ref: 'next', startsAt: DateTime(2099, 10, 9, 21))],
+      posterUrls: const [
+        'assets/legacy/home/legacy_poster_party.webp',
+        'assets/legacy/home/legacy_poster_music.webp',
+        'assets/legacy/home/legacy_poster_handsome.webp',
+      ],
+    );
+    await mount(tester, feed);
+    await tester.tap(find.byKey(const ValueKey('together-card-future')));
+    await tester.pumpAndSettle();
+    final posters = find.byType(TogetherPosters);
+    await tester.ensureVisible(posters);
+    await tester.pumpAndSettle();
+    expect(find.text('1/3'), findsOneWidget);
+    for (final page in [2, 3]) {
+      await tester.drag(posters, const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('$page/3'), findsOneWidget);
+    }
+    expect(feed.detailCalls, 1);
+  });
+
+  testWidgets('single poster and public table respect the activity type', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const cover = 'assets/legacy/home/legacy_poster_party.webp';
+    const different = 'assets/legacy/home/legacy_poster_handsome.webp';
+    for (final signed in [false, true]) {
+      final party = TogetherParty(
+        ref: 'activity',
+        theme: '周末活动',
+        cityCode: '430200',
+        cityName: '株洲',
+        storeRef: 'store',
+        storeName: '门店',
+        startsAt: DateTime(2099, 10, 2, 20),
+        endsAt: DateTime(2099, 10, 3, 2),
+        hostName: '发起人',
+        merchantHost: !signed,
+        collaboratorHost: signed,
+        place: '店内',
+        capacity: 10,
+        participants: const [],
+        feeMode: TogetherFeeMode.aa,
+        priceMinor: 9900,
+        state: TogetherJoinState.available,
+        description: '活动说明',
+        rules: '',
+        assignedTable: 'V8',
+        backgroundUrl: cover,
+        posterUrl: signed ? different : cover,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(signed),
+          theme: KingTheme.dark,
+          home: TogetherActivityPage(
+            party: party,
+            repository: Feed(),
+            onJoin: (_) async {},
+            onAdmission: (_) async {},
+            onViewed: () {},
+            initialReadComplete: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('位置 V8 · 已加入 0/10 人'),
+        signed ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byType(TogetherPosters),
+        signed ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
   testWidgets('full roster keeps store entry and names seats for review', (
     tester,
   ) async {

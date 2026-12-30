@@ -15,6 +15,7 @@ import '../data/together_feed.dart';
 import '../data/together_play.dart';
 import '../data/together_read_history.dart';
 import '../data/together_store.dart';
+import 'together_activity_content.dart' show TogetherStatusBarShade;
 import 'together_activity_page.dart';
 import 'together_play_page.dart';
 
@@ -626,23 +627,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
               );
             },
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: safe,
-            child: const IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x99000000), Colors.transparent],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          const TogetherStatusBarShade(),
         ],
       ),
     );

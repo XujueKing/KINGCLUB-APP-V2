@@ -762,6 +762,10 @@ String togetherEditorialHeadline(
   }
 }
 
+extension TogetherCardArtwork on TogetherParty {
+  String? get cardCover => backgroundUrl ?? detailPosters.firstOrNull;
+}
+
 /// One invitation per host and party, separate from the member's tickets.
 class TogetherAvailableRow extends StatelessWidget {
   const TogetherAvailableRow({
@@ -796,7 +800,7 @@ class TogetherAvailableRow extends StatelessWidget {
       builder: (context, constraints) {
         const scale = 1.0;
         final inset = 20 * scale;
-        final poster = party.detailPosters.firstOrNull;
+        final poster = party.cardCover;
         final compact =
             (party.cardLayout == 'compact' || compactPreview) && !expanded;
         final summary = showAction
@@ -1584,7 +1588,7 @@ class _TogetherPartyDetailPageState extends State<TogetherPartyDetailPage> {
             padding: const EdgeInsets.all(18),
             children: [
               if (_party.detailPosters.isNotEmpty)
-                _TogetherPosters(
+                TogetherPosters(
                   key: ValueKey(_party.detailPosters.join('\n')),
                   urls: _party.detailPosters,
                 ),
@@ -1715,15 +1719,15 @@ class _TogetherPartyDetailPageState extends State<TogetherPartyDetailPage> {
   );
 }
 
-class _TogetherPosters extends StatefulWidget {
-  const _TogetherPosters({super.key, required this.urls});
+class TogetherPosters extends StatefulWidget {
+  const TogetherPosters({super.key, required this.urls});
   final List<String> urls;
 
   @override
-  State<_TogetherPosters> createState() => _TogetherPostersState();
+  State<TogetherPosters> createState() => _TogetherPostersState();
 }
 
-class _TogetherPostersState extends State<_TogetherPosters> {
+class _TogetherPostersState extends State<TogetherPosters> {
   int _page = 0;
 
   @override
@@ -1738,16 +1742,18 @@ class _TogetherPostersState extends State<_TogetherPosters> {
             onPageChanged: (page) => setState(() => _page = page),
             itemBuilder: (context, index) => ColoredBox(
               color: Colors.black,
-              child: CachedMediaImage(
-                widget.urls[index],
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Center(
-                  child: Text(
-                    '海报暂未加载',
-                    style: TextStyle(color: Colors.white54),
-                  ),
-                ),
-              ),
+              child: widget.urls[index].startsWith('assets/')
+                  ? Image.asset(widget.urls[index], fit: BoxFit.contain)
+                  : CachedMediaImage(
+                      widget.urls[index],
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Center(
+                        child: Text(
+                          '海报暂未加载',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                    ),
             ),
           ),
           if (widget.urls.length > 1)

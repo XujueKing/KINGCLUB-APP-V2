@@ -70,6 +70,25 @@ class TogetherSeatChoice {
   };
 }
 
+class TogetherPackageInfo {
+  const TogetherPackageInfo(this.names, this.description, this.count);
+
+  final Map<String, String> names, description;
+  final int count;
+
+  String summary(String locale) {
+    final name = names[locale] ?? names['zh-CN']!;
+    final content = description[locale] ?? description['zh-CN']!;
+    final quantity = switch (locale) {
+      'en' => '× $count (shared across the event)',
+      'zh-TW' => '× $count 份（全場共享）',
+      'th' => '× $count ชุด (ใช้ร่วมกันทั้งงาน)',
+      _ => '× $count 份（全场共享）',
+    };
+    return '$name $quantity\n$content';
+  }
+}
+
 /// Read projection. Prices, membership state and capacity come from the service.
 class TogetherParty {
   const TogetherParty({
@@ -98,6 +117,7 @@ class TogetherParty {
     this.showAfterEnd = false,
     this.activityCancelled = false,
     required this.description,
+    this.packageInfo,
     required this.rules,
     this.backgroundUrl,
     this.posterUrl,
@@ -236,6 +256,7 @@ class TogetherParty {
       ? '合作者'
       : '会员';
   final int capacity, priceMinor;
+  final TogetherPackageInfo? packageInfo;
   final List<TogetherParticipant> participants;
   final TogetherFeeMode feeMode;
   final TogetherJoinState state;
@@ -322,6 +343,7 @@ class TogetherParty {
     showAfterEnd: showAfterEnd,
     activityCancelled: activityCancelled,
     description: description,
+    packageInfo: packageInfo,
     rules: rules,
     backgroundUrl: backgroundUrl,
     posterUrl: posterUrl,
