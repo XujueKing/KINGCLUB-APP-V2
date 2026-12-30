@@ -29,6 +29,7 @@ import '../../club/presentation/monthly_contracts_page.dart';
 import '../../club/presentation/reservation_components.dart';
 import 'partner_tasks_page.dart';
 import 'partner_policy_page.dart';
+import 'store_party_settings_page.dart';
 import 'partner_transfer_page.dart';
 import 'partner_withdrawal_page.dart';
 import 'partner_withdrawal_history_page.dart';
@@ -1426,6 +1427,20 @@ class _MerchantState extends State<_MerchantPage> {
                 ),
               ),
             ),
+            if (store['currency'] == 'CNY') ...[
+              const SizedBox(height: 20),
+              _button(
+                storePartySettingsTitle(c),
+                () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StorePartySettingsPage(
+                      storeRef: widget.store['ref'] as String,
+                      storeName: store['name'] as String,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             _button(
               reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),

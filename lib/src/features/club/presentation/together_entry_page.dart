@@ -128,6 +128,25 @@ class _TogetherEntryPageState extends State<TogetherEntryPage> {
         ),
       );
 
+  Future<bool> _createPersonal() async {
+    final published = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (route) => TogetherEntryPage(
+          initialCity: city,
+          personalCreation: true,
+          onBack: () => Navigator.of(route).pop(),
+        ),
+      ),
+    );
+    if (!mounted) return false;
+    final selected = HomeCitySession.manualCity.value;
+    if (selected != null && selected.code != city?.code) {
+      setState(() => city = selected);
+      return false;
+    }
+    return published != null;
+  }
+
   @override
   void dispose() {
     sessionChanges?.cancel();
@@ -191,6 +210,7 @@ class _TogetherEntryPageState extends State<TogetherEntryPage> {
       cityCode: selected.code,
       cityName: selected.name,
       onHome: widget.onBack,
+      onCreatePersonal: _createPersonal,
       onSelectCity: _chooseCity,
       stores: personalStores,
       onAdmission: _admission,

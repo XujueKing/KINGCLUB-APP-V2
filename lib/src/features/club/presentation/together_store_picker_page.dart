@@ -52,23 +52,18 @@ class _TogetherStorePickerPageState extends State<TogetherStorePickerPage> {
     try {
       final stores = await widget.repository.list(cityCode: widget.cityCode);
       if (!mounted) return;
-      if (stores.any(
-        (store) =>
-            store.cityCode == widget.cityCode &&
-            !store.personalPartyStatusKnown,
-      )) {
+      final cityStores = stores.where(
+        (store) => store.cityCode == widget.cityCode,
+      );
+      final enabled = cityStores
+          .where((store) => store.personalPartyEnabled)
+          .toList();
+      if (enabled.isEmpty &&
+          cityStores.any((store) => !store.personalPartyStatusKnown)) {
         setState(() => _error = '暂时无法读取商家开放状态，请稍后重试');
         return;
       }
-      setState(
-        () => _stores = stores
-            .where(
-              (store) =>
-                  store.cityCode == widget.cityCode &&
-                  store.personalPartyEnabled,
-            )
-            .toList(),
-      );
+      setState(() => _stores = enabled);
     } catch (error) {
       if (!mounted) return;
       setState(

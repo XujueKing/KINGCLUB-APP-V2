@@ -59,6 +59,13 @@ void main() {
                   repository: _Stores([
                     eligible,
                     const TogetherStore(
+                      ref: 'unknown',
+                      name: '未确认的门店',
+                      cityCode: '430200',
+                      address: '',
+                      personalPartyStatusKnown: false,
+                    ),
+                    const TogetherStore(
                       ref: 'no',
                       name: '未开通店',
                       cityCode: '430200',
@@ -88,6 +95,7 @@ void main() {
     expect(find.text('湖南工业大学旁'), findsOneWidget);
     expect(find.text('暂无评分'), findsOneWidget);
     expect(find.text('未开通店'), findsNothing);
+    expect(find.text('未确认的门店'), findsNothing);
     expect(find.text('外地店'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('together-store-yes')));
     await tester.pumpAndSettle();

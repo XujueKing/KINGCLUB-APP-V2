@@ -68,6 +68,53 @@ void main() {
     'apiKeyId': 'key-test',
     'apiKey': 'secret-test',
   };
+  test('hosted parties and deposit history use the owner session and venue time', () async {
+    final party = {
+      'ref': 'my-party',
+      'theme': '周末组局',
+      'storeName': '门店',
+      'publisherType': 'personal',
+      'status': 'ended',
+      'startsAt': '2030-01-01T12:00:00.000Z',
+      'endsAt': '2030-01-01T18:00:00.000Z',
+      'capacity': 8,
+      'paidCount': 4,
+      'admittedCount': 3,
+      'deposit': {'totalCents': '10000', 'releasedCents': '3000', 'remainingCents': '7000'},
+    };
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => session,
+      request: (id, p, _) async {
+        expect(id, 'K261004001985');
+        expect(p, isNot(contains('userAccount')));
+        expect(p['limit'], 20);
+        if (p['view'] == 'hosted') {
+          return {'result': {'view': 'hosted', 'items': [
+            party,
+            {...party, 'ref': 'shop', 'publisherType': 'official', 'deposit': null},
+          ], 'next': 'shop'}};
+        }
+        expect(p['after'], '9');
+        return {'result': {
+          'view': 'depositHistory',
+          'party': party,
+          'items': [
+            {'kind': 'paid_release', 'paidCents': '3000', 'amountCents': '3000', 'createdAt': '2030-01-01T16:12:00.123000Z'},
+          ],
+          'next': '4',
+        }};
+      },
+    );
+    final home = await repo.hosted();
+    expect(home.items.first.deposit?.remainingCents, 7000);
+    expect(home.items.last.deposit, isNull);
+    expect(home.next, 'shop');
+    final ledger = await repo.depositHistory('my-party', after: '9');
+    expect(ledger.entries.single.createdAt, DateTime(2030, 1, 2, 0, 12, 0, 123));
+    expect(ledger.entries.single.amountCents, 3000);
+    expect(ledger.next, '4');
+    await expectLater(repo.depositHistory('other', after: '9'), throwsA(anything));
+  });
   Map<String, dynamic> row(String ref) => {
     'confirmedCount': 0,
     'myBookingStatus': null,

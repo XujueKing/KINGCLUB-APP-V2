@@ -9,6 +9,7 @@ import '../../auth/domain/auth_repository.dart';
 import '../../commerce/data/ordering_table_repository.dart';
 import 'together_play.dart';
 import 'together_feed.dart';
+import 'together_hosted.dart';
 
 class TogetherCoupon {
   const TogetherCoupon({
@@ -73,6 +74,7 @@ class SecureTogetherPlayRepository
     implements
         TogetherPlayRepository,
         TogetherFeedRepository,
+        TogetherHostedRepository,
         TogetherAdmissionRepository,
         TogetherRemovalRepository {
   SecureTogetherPlayRepository({
@@ -388,11 +390,6 @@ class SecureTogetherPlayRepository
       genders.addAll(List.filled(female, TogetherGender.female));
     }
     // Display venue time consistently even when the phone is abroad.
-    DateTime venue(DateTime utc) {
-      final d = utc.add(const Duration(hours: 8));
-      return DateTime(d.year, d.month, d.day, d.hour, d.minute, d.second);
-    }
-
     final ended =
         r['partyStatus'] == 'ended' || !end.isAfter(DateTime.now().toUtc());
     return TogetherParty(
@@ -442,11 +439,11 @@ class SecureTogetherPlayRepository
         for (final session in (r['sessions'] as List? ?? const []))
           (
             ref: _ref(session['ref']),
-            startsAt: venue(_date(session['startsAt'])),
+            startsAt: _venue(_date(session['startsAt'])),
           ),
       ],
-      startsAt: venue(start),
-      endsAt: venue(end),
+      startsAt: _venue(start),
+      endsAt: _venue(end),
       hostName: r['publisherType'] == 'official'
           ? _text(r['storeName'])
           : r['hostName'] == null
@@ -509,6 +506,121 @@ class SecureTogetherPlayRepository
       ageSurchargeMinor: ageSurcharge,
       personalPriceMinor: personalPrice,
     );
+  }
+
+  DateTime _venue(DateTime utc) {
+    final d = utc.add(const Duration(hours: 8));
+    return DateTime(
+      d.year,
+      d.month,
+      d.day,
+      d.hour,
+      d.minute,
+      d.second,
+      d.millisecond,
+      d.microsecond,
+    );
+  }
+
+  HostedParty _hostedParty(dynamic row) {
+    if (row is! Map) _invalid();
+    final publisher = _text(row['publisherType']);
+    final status = _text(row['status']);
+    final capacity = row['capacity'],
+        paid = row['paidCount'],
+        admitted = row['admittedCount'];
+    if (!const {'personal', 'official', 'collaborator'}.contains(publisher) ||
+        !const {
+          'published',
+          'ended',
+          'scheduled',
+          'cancelled',
+        }.contains(status) ||
+        capacity is! int ||
+        capacity < 2 ||
+        paid is! int ||
+        paid < 0 ||
+        admitted is! int ||
+        admitted < 0 ||
+        admitted > paid) {
+      _invalid();
+    }
+    final hold = row['deposit'];
+    HostDeposit? deposit;
+    if (hold != null) {
+      if (publisher != 'personal' || hold is! Map) _invalid();
+      final total = _money(hold['totalCents']);
+      final remaining = _money(hold['remainingCents']);
+      final released = _money(hold['releasedCents']);
+      if (total != remaining + released) _invalid();
+      deposit = HostDeposit(
+        totalCents: total,
+        remainingCents: remaining,
+        releasedCents: released,
+      );
+    }
+    return HostedParty(
+      ref: _ref(row['ref']),
+      theme: _text(row['theme']),
+      storeName: _text(row['storeName']),
+      startsAt: _venue(_date(row['startsAt'])),
+      endsAt: _venue(_date(row['endsAt'])),
+      publisherType: publisher,
+      status: status,
+      capacity: capacity,
+      paidCount: paid,
+      admittedCount: admitted,
+      deposit: deposit,
+    );
+  }
+
+  Future<Map> _hostPage(String view, String? partyRef, String? after) async {
+    final session = await readSession();
+    final identity = _identity(session);
+    final result = await _call(
+      'K261004001985',
+      {'view': view, 'limit': 20, 'after': ?after, 'partyRef': ?partyRef},
+      session!,
+      identity,
+    );
+    final rows = result['items'], next = result['next'];
+    if (result['view'] != view ||
+        rows is! List ||
+        rows.length > 20 ||
+        (next != null && (_ref(next) == after || rows.isEmpty))) {
+      _invalid();
+    }
+    return result;
+  }
+
+  @override
+  Future<({List<HostedParty> items, String? next})> hosted({
+    String? after,
+  }) async {
+    final r = await _hostPage('hosted', null, after);
+    final items = (r['items'] as List).map(_hostedParty).toList();
+    return (items: items, next: r['next'] as String?);
+  }
+
+  @override
+  Future<({HostedParty party, List<DepositEntry> entries, String? next})>
+  depositHistory(String partyRef, {String? after}) async {
+    final r = await _hostPage('depositHistory', partyRef, after);
+    final party = _hostedParty(r['party']);
+    if (party.ref != partyRef || party.deposit == null) _invalid();
+    final entries = (r['items'] as List).map((row) {
+      if (row is! Map ||
+          !const {'freeze', 'paid_release'}.contains(row['kind'])) {
+        _invalid();
+      }
+      return DepositEntry(
+        kind: _text(row['kind']),
+        paidCents: _money(row['paidCents']),
+        amountCents: _money(row['amountCents']),
+        createdAt: _venue(_date(row['createdAt'])),
+      );
+    }).toList();
+    return (party: party, entries: entries, next: r['next'] as String?);
   }
 
   @override

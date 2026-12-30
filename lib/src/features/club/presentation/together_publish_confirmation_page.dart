@@ -83,11 +83,7 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
         requestRef: _publishRequest,
       );
       if (!mounted) return;
-      if (widget.draft.backedPublication) {
-        setState(() => _publishedRef = ref);
-      } else {
-        Navigator.of(context).pop(ref);
-      }
+      setState(() => _publishedRef = ref);
     } on AuthFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -138,58 +134,74 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
             ),
             const SizedBox(height: 12),
             Text(draft.store.name, style: const TextStyle(color: legacyGold)),
-            if (draft.backedPublication) ...[
-              const SizedBox(height: 16),
-              reservationPanel(
-                Column(
-                  children: [
-                    if (draft.weeklyFriday)
-                      reservationRow(
-                        reservationText(
-                          context,
-                          '活动排期|Schedule|活動排期|ตารางกิจกรรม',
-                        ),
-                        reservationText(
-                          context,
-                          '每周五 · 北京时间|Every Friday · Beijing time|每週五 · 北京時間|ทุกวันศุกร์ · เวลาปักกิ่ง',
-                        ),
-                      ),
-                    reservationRow('开始时间', displayTime(draft.startsAt)),
-                    reservationRow('结束时间', displayTime(draft.endsAt)),
-                    reservationRow('地点', draft.place),
+            const SizedBox(height: 16),
+            reservationPanel(
+              Column(
+                children: [
+                  if (draft.weeklyFriday)
                     reservationRow(
-                      draft.official ? '预留位置' : '签约位置',
-                      draft.reservedTables.map((t) => t.name).join('、'),
-                    ),
-                    reservationRow(
-                      '活动人数',
-                      draft.maleSeats == null
-                          ? '${draft.capacity} 人'
-                          : '${draft.capacity} 人（男 ${draft.maleSeats} · 女 ${draft.femaleSeats}）',
-                    ),
-                    if (draft.package case final package?)
-                      reservationRow(
-                        '活动套餐',
-                        '${package.name} × ${draft.packageCount}',
+                      reservationText(
+                        context,
+                        '活动排期|Schedule|活動排期|ตารางกิจกรรม',
                       ),
-                    reservationRow(
-                      '基准总价',
-                      '¥${moneyCents(draft.totalCostMinor)}',
-                    ),
-                    if (ref == null && q != null)
-                      reservationRow(
-                        '报价有效至',
-                        '${displayTime(q.expiresAt)}:${q.expiresAt.second.toString().padLeft(2, '0')}',
+                      reservationText(
+                        context,
+                        '每周五 · 北京时间|Every Friday · Beijing time|每週五 · 北京時間|ทุกวันศุกร์ · เวลาปักกิ่ง',
                       ),
-                  ],
-                ),
+                    ),
+                  reservationRow('开始时间', displayTime(draft.startsAt)),
+                  reservationRow('结束时间', displayTime(draft.endsAt)),
+                  reservationRow('地点', draft.place),
+                  reservationRow(
+                    draft.contractRef == null ? '预留位置' : '签约位置',
+                    draft.reservedTables.map((t) => t.name).join('、'),
+                  ),
+                  reservationRow(
+                    '活动人数',
+                    draft.maleSeats == null
+                        ? '${draft.capacity} 人'
+                        : '${draft.capacity} 人（男 ${draft.maleSeats} · 女 ${draft.femaleSeats}）',
+                  ),
+                  if (draft.package case final package?)
+                    reservationRow(
+                      '活动套餐',
+                      '${package.name} × ${draft.packageCount}',
+                    ),
+                  reservationRow(
+                    '基准总价',
+                    '¥${moneyCents(draft.totalCostMinor)}',
+                  ),
+                  if (ref == null && q != null)
+                    reservationRow(
+                      '报价有效至',
+                      '${displayTime(q.expiresAt)}:${q.expiresAt.second.toString().padLeft(2, '0')}',
+                    ),
+                  if (ref != null && !draft.backedPublication && q != null)
+                    reservationRow(
+                      reservationText(
+                        context,
+                        '已冻结押金|Deposit held|已凍結押金|เงินมัดจำที่กันไว้',
+                      ),
+                      '¥${_money(q.depositCents)}',
+                    ),
+                ],
               ),
-            ],
+            ),
             if (ref != null) ...[
               const SizedBox(height: 20),
               const Text('活动编号', style: TextStyle(color: Colors.white60)),
               const SizedBox(height: 6),
               SelectableText(ref, style: const TextStyle(color: legacyGold)),
+              if (!draft.backedPublication) ...[
+                const SizedBox(height: 12),
+                Text(
+                  reservationText(
+                    context,
+                    '在「AA邀请」点击头像，进入「我发起的活动」查看押金明细。|In AA invitations, tap your avatar, then Events I host to see your deposit history.|在「AA邀請」點擊頭像，進入「我發起的活動」查看押金明細。|ในคำเชิญ AA แตะรูปโปรไฟล์ แล้วเลือกกิจกรรมที่ฉันจัดเพื่อดูรายการเงินมัดจำ',
+                  ),
+                  style: const TextStyle(color: Colors.white70, height: 1.5),
+                ),
+              ],
               const SizedBox(height: 24),
               reservationButton(
                 '查看活动',
@@ -256,7 +268,10 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                       ? draft.contractRef == null
                             ? '本店官方活动预留真实位置，购买前不公开编号。'
                             : '按本人合同编号发布，参加者购买前可查看位置和已加入人数。'
-                      : '个人发起按商家基础消费冻结 APP 余额。参加者付款并入场核销后，按实收口径立即解冻，最多解冻原押金。',
+                      : reservationText(
+                          context,
+                          '发布时按本桌套餐基础消费冻结 APP 余额。参加者付款并入场核销后，按商家实收金额解冻，最多解冻剩余押金。活动结束后，剩余押金继续冻结，待确认结算。|Publishing places a hold on your app balance for one table’s base package price. After payment and check-in, the venue’s receipts release up to the amount still held. Any remainder stays on hold after the event pending settlement confirmation.|發布時按本桌套餐基礎消費凍結 APP 餘額。參加者付款並入場核銷後，按商家實收金額解凍，最多解凍剩餘押金。活動結束後，剩餘押金繼續凍結，待確認結算。|เมื่อเผยแพร่ ระบบจะกันยอดเงินในแอปตามราคาแพ็กเกจพื้นฐานหนึ่งโต๊ะ เมื่อผู้ร่วมงานชำระเงินและเช็กอินแล้ว ระบบจะคืนตามยอดรับจริงของร้านไม่เกินยอดที่กันไว้ เงินมัดจำคงเหลือหลังจบงานจะยังถูกกันไว้จนกว่าจะยืนยันการชำระบัญชี',
+                        ),
                   style: const TextStyle(color: legacyGold, height: 1.6),
                 ),
                 const SizedBox(height: 12),

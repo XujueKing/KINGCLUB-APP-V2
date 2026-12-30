@@ -75,6 +75,23 @@ void main() {
     expect(find.text('发起组局'), findsNothing);
     expect(find.text('推荐'), findsOneWidget);
     expect(find.byKey(const ValueKey('today-menu')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('today-avatar-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('发起个人组局'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('personal-together-create')),
+      findsOneWidget,
+    );
+    expect(find.text('株洲市'), findsOneWidget);
+    expect(find.textContaining('仅限已开通个人组局的门店'), findsOneWidget);
+    await tester.tap(find.text('下一步'));
+    await tester.pumpAndSettle();
+    expect(find.text('请选择允许组局的商家'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('personal-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('推荐'), findsOneWidget);
+    expect(calls, ['K261004001985']);
     expect(tester.takeException(), isNull);
   });
 }

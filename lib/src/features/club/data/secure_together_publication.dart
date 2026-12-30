@@ -437,6 +437,17 @@ class SecureTogetherPublication {
     if (draft.package == null) {
       throw const AuthFailure('TOGETHER_PACKAGE_REQUIRED', '请选择门店组局套餐');
     }
+    if (!draft.backedPublication) {
+      if (!draft.store.personalPartyEnabled) {
+        throw const AuthFailure(
+          'TOGETHER_PERSONAL_DISABLED',
+          '该店未开通个人组局，请重新选择门店',
+        );
+      }
+      if (draft.table == null || draft.totalCostMinor <= 0) {
+        throw const AuthFailure('TOGETHER_DRAFT_INVALID', '请选择一张桌台和有基础消费的组局套餐');
+      }
+    }
     final error = draft.validate(now: DateTime.now());
     if (error != null) throw AuthFailure('TOGETHER_DRAFT_INVALID', error);
     final session = await readSession();

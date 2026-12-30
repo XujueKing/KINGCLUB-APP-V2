@@ -12,12 +12,14 @@ import '../../../core/design_system/king_notice.dart';
 import '../../../core/session/member_qr_memory.dart';
 import '../../../core/session/secure_session_store.dart';
 import '../data/together_feed.dart';
+import '../data/together_hosted.dart';
 import '../data/together_play.dart';
 import '../data/together_read_history.dart';
 import '../data/together_store.dart';
 import 'together_receipt_details.dart';
 import 'together_activity_content.dart' show TogetherStatusBarShade;
 import 'together_activity_page.dart';
+import 'together_hosted_page.dart';
 import 'together_play_page.dart';
 
 class TogetherTodayPage extends StatefulWidget {
@@ -28,6 +30,7 @@ class TogetherTodayPage extends StatefulWidget {
     required this.cityName,
     required this.onHome,
     required this.onSelectCity,
+    this.onCreatePersonal,
     required this.onJoin,
     required this.onAdmission,
     required this.stores,
@@ -39,6 +42,7 @@ class TogetherTodayPage extends StatefulWidget {
   final TogetherStoreRepository stores;
   final String cityCode, cityName;
   final VoidCallback onHome, onSelectCity;
+  final Future<bool> Function()? onCreatePersonal;
   final Future<void> Function(TogetherParty) onJoin, onAdmission;
   final String? account;
   final TogetherReadHistory? readHistory;
@@ -337,23 +341,32 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
     }
   }
 
-  Future<void> _account(TogetherFeedView view) async {
+  Future<void> _account(String view) async {
     if (_navigating) return;
     _navigating = true;
+    var refresh = view != 'hosted';
     try {
+      if (view == 'personal') {
+        refresh = await widget.onCreatePersonal!();
+        return;
+      }
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => TogetherMemberActivityPage(
-            repository: _feed,
-            view: view,
-            onAdmission: widget.onAdmission,
-            onJoin: widget.onJoin,
-          ),
+          builder: (_) => view == 'hosted'
+              ? TogetherHostedPage(
+                  repository: widget.repository as TogetherHostedRepository,
+                )
+              : TogetherMemberActivityPage(
+                  repository: _feed,
+                  view: TogetherFeedView.values.byName(view),
+                  onAdmission: widget.onAdmission,
+                  onJoin: widget.onJoin,
+                ),
         ),
       );
     } finally {
       _navigating = false;
-      if (mounted) await _load();
+      if (mounted && refresh) await _load();
     }
   }
 
@@ -434,7 +447,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
           if (view == 'home') {
             widget.onHome();
           } else {
-            _account(TogetherFeedView.values.byName(view));
+            _account(view);
           }
         },
         itemBuilder: (_) => [
@@ -454,6 +467,18 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
             value: 'purchases',
             child: Text(_t('购买记录', 'Purchases', '購買記錄', 'ประวัติการซื้อ')),
           ),
+          if (widget.onCreatePersonal != null)
+            PopupMenuItem(
+              value: 'personal',
+              child: Text(
+                _t('发起个人组局', 'Host an event', '發起個人組局', 'จัดกิจกรรมส่วนตัว'),
+              ),
+            ),
+          if (widget.repository is TogetherHostedRepository)
+            PopupMenuItem(
+              value: 'hosted',
+              child: Text(TogetherHostedPage.title(context)),
+            ),
           PopupMenuItem(
             value: 'home',
             child: Text(_t('返回首页', 'Home', '返回首頁', 'หน้าหลัก')),

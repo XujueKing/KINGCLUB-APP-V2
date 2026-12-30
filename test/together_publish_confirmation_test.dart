@@ -8,13 +8,19 @@ import 'package:kingclub/src/features/club/presentation/reservation_components.d
 import 'package:kingclub/src/features/club/presentation/together_publish_confirmation_page.dart';
 
 void main() {
-  for (final publisher in ['personal', 'official', 'collaborator', 'friday']) {
+  for (final publisher in [
+    'personal',
+    'disabled',
+    'official',
+    'collaborator',
+    'friday',
+  ]) {
     testWidgets(
       'publishes with correct deposit and stable retries for $publisher',
       (tester) async {
         final weekly = publisher == 'friday';
         final official = publisher == 'official' || weekly;
-        final backed = publisher != 'personal';
+        final backed = official || publisher == 'collaborator';
         final expires = DateTime.now().toUtc().add(const Duration(minutes: 10));
         final calls = <Map<String, dynamic>>[];
         final session = <String, dynamic>{
@@ -71,11 +77,12 @@ void main() {
           url: 'https://example.test/art.png',
           status: TogetherArtworkStatus.approved,
         );
-        const store = TogetherStore(
+        final store = TogetherStore(
           ref: 'store',
           name: '门店',
           cityCode: '430200',
           address: '地址',
+          personalPartyEnabled: publisher == 'personal',
         );
         const table = TogetherTable(
           ref: 'booth',
@@ -88,7 +95,7 @@ void main() {
           weeklyFriday: weekly,
           tablePool: official ? const [table] : const [],
           contractRef: publisher == 'collaborator' ? 'contract' : null,
-          table: publisher == 'collaborator' ? table : null,
+          table: official ? null : table,
           theme: '活动',
           cityCode: '430200',
           store: store,
@@ -137,33 +144,40 @@ void main() {
         );
         await tester.tap(find.text('发布'));
         await tester.pumpAndSettle();
-        if (backed) {
-          expect(
-            find.text(
-              weekly ? '2030-01-11 20:00' : reservationDate(draft.startsAt),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            find.text(
-              weekly ? '2030-01-12 02:00' : reservationDate(draft.endsAt),
-            ),
-            findsOneWidget,
-          );
-          expect(find.text(official ? '预留位置' : '签约位置'), findsOneWidget);
-          expect(find.text('A01'), findsOneWidget);
-          expect(find.text('10 人'), findsOneWidget);
-          expect(find.text('套餐 × 1'), findsOneWidget);
-          expect(find.text('¥1,000.00'), findsOneWidget);
-          expect(
-            find.textContaining(
-              weekly
-                  ? TogetherPartySchedule.beijingTime(expires)
-                  : reservationDate(expires),
-            ),
-            findsOneWidget,
-          );
+        if (publisher == 'disabled') {
+          expect(find.textContaining('该店未开通个人组局'), findsOneWidget);
+          expect(find.byType(Checkbox), findsNothing);
+          expect(calls, isEmpty);
+          return;
         }
+        expect(
+          find.text(
+            weekly ? '2030-01-11 20:00' : reservationDate(draft.startsAt),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            weekly ? '2030-01-12 02:00' : reservationDate(draft.endsAt),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(publisher == 'collaborator' ? '签约位置' : '预留位置'),
+          findsOneWidget,
+        );
+        expect(find.text('A01'), findsOneWidget);
+        expect(find.text('10 人'), findsOneWidget);
+        expect(find.text('套餐 × 1'), findsOneWidget);
+        expect(find.text('¥1,000.00'), findsOneWidget);
+        expect(
+          find.textContaining(
+            weekly
+                ? TogetherPartySchedule.beijingTime(expires)
+                : reservationDate(expires),
+          ),
+          findsOneWidget,
+        );
         await tester.scrollUntilVisible(
           find.text('男士 ¥150.00 / 位 · 女士 ¥50.00 / 位'),
           160,
@@ -182,6 +196,11 @@ void main() {
         if (weekly) {
           expect(find.textContaining('Thursday at 12:00'), findsOneWidget);
           expect(find.textContaining('48小时'), findsNothing);
+        } else if (!backed) {
+          expect(
+            find.textContaining('pending settlement confirmation'),
+            findsOneWidget,
+          );
         }
         expect(
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
@@ -199,33 +218,34 @@ void main() {
         await tester.tap(find.byType(FilledButton));
         await tester.pumpAndSettle();
         expect(calls[0], calls[1]);
-        if (backed) {
-          expect(published, isNull);
-          expect(find.text('发布成功'), findsOneWidget);
-          expect(find.text('published-party'), findsOneWidget);
+        if (!backed) {
+          expect(find.text('Deposit held'), findsOneWidget);
+        }
+        expect(published, isNull);
+        expect(find.text('发布成功'), findsOneWidget);
+        expect(find.text('published-party'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('查看活动'),
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('查看活动'), findsOneWidget);
+        expect(find.byType(Checkbox), findsNothing);
+        if (official) {
           await tester.scrollUntilVisible(
-            find.text('查看活动'),
+            find.text('完成'),
             180,
             scrollable: find.byType(Scrollable).first,
           );
-          expect(find.text('查看活动'), findsOneWidget);
-          expect(find.byType(Checkbox), findsNothing);
-          if (official) {
-            await tester.scrollUntilVisible(
-              find.text('完成'),
-              180,
-              scrollable: find.byType(Scrollable).first,
-            );
-            await tester.pumpAndSettle();
-            if (weekly) {
-              expect(find.text('Manage Friday schedule'), findsOneWidget);
-            }
-            await tester.tap(find.text('完成'));
-          } else {
-            await tester.binding.handlePopRoute();
-          }
           await tester.pumpAndSettle();
+          if (weekly) {
+            expect(find.text('Manage Friday schedule'), findsOneWidget);
+          }
+          await tester.tap(find.text('完成'));
+        } else {
+          await tester.binding.handlePopRoute();
         }
+        await tester.pumpAndSettle();
         expect(published, 'published-party');
       },
     );

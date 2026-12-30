@@ -1603,7 +1603,12 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                 children: [
                   if (_step == 0) ...[
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        _compactWizard ? 8 : 20,
+                        24,
+                        0,
+                      ),
                       child: Material(
                         color: const Color(0xFF1C1C1E),
                         borderRadius: BorderRadius.circular(18),
@@ -1631,6 +1636,21 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                         ),
                       ),
                     ),
+                    if (widget.personal)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+                        child: Text(
+                          reservationText(
+                            context,
+                            '仅限已开通个人组局的门店。发布时按一桌套餐的基础消费冻结 APP 余额。|Eligible venues only. One table’s price is held in-app.|僅限已開通個人組局的門店。發布時按一桌套餐的基礎消費凍結 APP 餘額。|เฉพาะร้านที่ร่วมรายการ กันเงินในแอปตามราคาแพ็กเกจหนึ่งโต๊ะ',
+                          ),
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 13,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
                   ],
                   if (_step == 1) ...[
                     Padding(
@@ -1917,7 +1937,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                       child: Text(
                         widget.publisherType != null
                             ? '发布前服务器会核对本店套餐、位置和签约权限，确认后开放顾客报名。'
-                            : '押金从APP余额冻结。参加者付款并入场核销后，按实收金额解冻。',
+                            : reservationText(
+                                context,
+                                '押金从 APP 余额冻结。参加者付款并入场核销后，按商家实收金额解冻。活动结束后剩余押金继续冻结，待确认结算。|Your deposit is held in your app balance. It is released against venue receipts after payment and check-in. Any remainder stays on hold after the event pending settlement confirmation.|押金從 APP 餘額凍結。參加者付款並入場核銷後，按商家實收金額解凍。活動結束後剩餘押金繼續凍結，待確認結算。|ระบบจะกันเงินมัดจำจากยอดเงินในแอป และคืนตามยอดรับจริงของร้านหลังชำระเงินและเช็กอิน เงินมัดจำคงเหลือหลังจบงานจะยังถูกกันไว้จนกว่าจะยืนยันการชำระบัญชี',
+                              ),
                         style: const TextStyle(
                           color: Color(0xFF8B8174),
                           fontSize: 12,

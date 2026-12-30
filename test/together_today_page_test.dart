@@ -7,6 +7,7 @@ import 'package:kingclub/src/core/design_system/king_theme.dart';
 import 'package:kingclub/src/features/club/data/friday_invitation_review_bookings.dart';
 import 'package:kingclub/src/features/club/data/secure_together_play_repository.dart';
 import 'package:kingclub/src/features/club/data/together_feed.dart';
+import 'package:kingclub/src/features/club/data/together_hosted.dart';
 import 'package:kingclub/src/features/club/data/together_activity_invite.dart';
 import 'package:kingclub/src/features/club/presentation/together_activity_content.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
@@ -79,6 +80,99 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
     required String cityCode,
     required DateTime date,
   }) => throw StateError('daily path must stay unused');
+}
+
+class HostedFeed extends Feed implements TogetherHostedRepository {
+  final hostedCalls = <String?>[];
+  final depositCalls = <(String, String?)>[];
+  HostedParty _party(
+    String ref,
+    String publisher,
+    String status, [
+    HostDeposit? deposit,
+  ]) => HostedParty(
+    ref: ref,
+    theme: ref,
+    storeName: '湖南工大店',
+    publisherType: publisher,
+    status: status,
+    startsAt: DateTime(2027, 1, 1, 20),
+    endsAt: DateTime(2027, 1, 2, 2),
+    capacity: 10,
+    paidCount: 6,
+    admittedCount: 4,
+    deposit: deposit,
+  );
+
+  late final personal = _party(
+    '个人场',
+    'personal',
+    'published',
+    const HostDeposit(
+      totalCents: 12000,
+      remainingCents: 0,
+      releasedCents: 12000,
+    ),
+  );
+
+  @override
+  Future<({List<HostedParty> items, String? next})> hosted({
+    String? after,
+  }) async {
+    hostedCalls.add(after);
+    if (after != null) {
+      return (
+        items: [
+          _party('空场', 'personal', 'cancelled'),
+          _party(
+            '待结算场',
+            'personal',
+            'ended',
+            const HostDeposit(
+              totalCents: 12000,
+              remainingCents: 7500,
+              releasedCents: 4500,
+            ),
+          ),
+        ],
+        next: null,
+      );
+    }
+    return (
+      items: [
+        personal,
+        _party('官方场', 'official', 'scheduled'),
+        _party('签约场', 'collaborator', 'ended'),
+      ],
+      next: 'cursor',
+    );
+  }
+
+  @override
+  Future<({HostedParty party, List<DepositEntry> entries, String? next})>
+  depositHistory(String partyRef, {String? after}) async {
+    depositCalls.add((partyRef, after));
+    return (
+      party: personal,
+      entries: [
+        if (after == null)
+          DepositEntry(
+            kind: 'paid_release',
+            paidCents: 5000,
+            amountCents: 0,
+            createdAt: DateTime(2027, 1, 2, 1),
+          )
+        else
+          DepositEntry(
+            kind: 'freeze',
+            paidCents: 0,
+            amountCents: 12000,
+            createdAt: DateTime(2026, 12, 1),
+          ),
+      ],
+      next: after == null ? 'entry' : null,
+    );
+  }
 }
 
 class BookingFeed implements TogetherFeedRepository {
@@ -1430,6 +1524,7 @@ void main() {
     await mount(tester, repo);
     await tester.tap(find.byKey(const ValueKey('today-avatar-menu')));
     await tester.pumpAndSettle();
+    expect(find.text('我发起的活动'), findsNothing);
     await tester.tap(find.text('可用活动券'));
     await tester.pumpAndSettle();
     expect(repo.calls.last, TogetherFeedView.tickets);
@@ -1437,6 +1532,61 @@ void main() {
     expect(find.text('返回今日'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'hosted events page keeps host deposits separate from guest payments',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repo = HostedFeed();
+      await mount(tester, repo);
+      await tester.tap(find.byKey(const ValueKey('today-avatar-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('我发起的活动'));
+      await tester.pumpAndSettle();
+      expect(repo.hostedCalls, [null]);
+      expect(repo.depositCalls, isEmpty);
+      expect(find.text('个人发起'), findsOneWidget);
+      expect(find.text('门店官方'), findsOneWidget);
+      expect(find.text('已排期'), findsOneWidget);
+      expect(find.text('签约合作者'), findsOneWidget);
+      expect(
+        find.text('2027-01-01 20:00 – 2027-01-02 02:00'),
+        findsNWidgets(3),
+      );
+      expect(find.text('报名 6'), findsNWidgets(3));
+      expect(find.text('核销 4'), findsNWidgets(3));
+      expect(find.text('容量 10'), findsNWidgets(3));
+      expect(find.text('押金明细'), findsOneWidget);
+      expect(find.textContaining('待确认结算'), findsNothing);
+      await tester.tap(find.text('押金明细'));
+      await tester.pumpAndSettle();
+      expect(find.text('商家实收'), findsOneWidget);
+      expect(find.text('¥50.00'), findsOneWidget);
+      expect(find.text('本次核销解冻'), findsOneWidget);
+      expect(find.text('¥0.00'), findsNWidgets(2));
+      await tester.ensureVisible(find.text('加载更多'));
+      await tester.tap(find.text('加载更多'));
+      await tester.pumpAndSettle();
+      expect(repo.depositCalls, [('个人场', null), ('个人场', 'entry')]);
+      expect(find.text('发布冻结'), findsOneWidget);
+      expect(find.text('本次核销解冻'), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('加载更多'));
+      await tester.tap(find.text('加载更多'));
+      await tester.pumpAndSettle();
+      expect(repo.hostedCalls, [null, 'cursor']);
+      expect(find.text('无押金冻结记录'), findsOneWidget);
+      expect(find.text('已取消'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('待确认结算'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('¥75.00'), findsOneWidget);
+      expect(find.text('剩余押金继续冻结，待确认结算。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   test(
     'viewed activity preference is bounded and isolated by member',
     () async {
