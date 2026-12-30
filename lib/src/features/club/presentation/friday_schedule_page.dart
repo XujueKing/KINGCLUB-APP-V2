@@ -311,6 +311,11 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
                         '桌台待定，暂不可预定|Table availability pending. Booking paused.|桌台待定，暫不可預訂|รอยืนยันโต๊ะ ยังไม่เปิดจอง',
                       ),
                 style: const TextStyle(color: Colors.orangeAccent, height: 1.5),
+              )
+            else if (reservationFlag(slot['canConfigure']))
+              Text(
+                reservationText(c, '已开放预订|Bookings open|已開放預訂|เปิดให้จองแล้ว'),
+                style: const TextStyle(color: reservationGold, height: 1.5),
               ),
             if (reservationFlag(slot['canConfigure'])) ...[
               const SizedBox(height: 12),
@@ -448,6 +453,7 @@ class _FridayTablesState extends State<_FridayTables> {
       (n, ref) => n + (tables[ref]!['capacity'] as int),
     );
     final capacity = currentSlot['capacity'] as int;
+    final opensBookings = reservationFlag(currentSlot['bookingUnavailable']);
     final requiredTables = currentSlot['requiredTableCount'] as int?;
     final limit = requiredTables ?? 30;
     final enoughTables = requiredTables == null
@@ -553,8 +559,16 @@ class _FridayTablesState extends State<_FridayTables> {
           ),
           const SizedBox(height: 12),
           reservationButton(
-            reservationText(c, '保存桌台|Save tables|儲存桌台|บันทึกโต๊ะ'),
-            busy || !enoughTables || seats < capacity
+            reservationText(
+              c,
+              opensBookings
+                  ? '保存并开放预订|Save and open bookings|儲存並開放預訂|บันทึกและเปิดจอง'
+                  : '保存桌台变更|Save table changes|儲存桌台變更|บันทึกการเปลี่ยนโต๊ะ',
+            ),
+            busy ||
+                    !enoughTables ||
+                    seats < capacity ||
+                    reservationFlag(currentSlot['offerUnavailable'])
                 ? null
                 : () => _request(save: true),
           ),

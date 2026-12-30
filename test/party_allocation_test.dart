@@ -123,7 +123,7 @@ void main() {
       await t.tap(find.text('A01'));
       await t.pump();
       expect(find.textContaining('1/30 桌'), findsOneWidget);
-      final save = find.widgetWithText(FilledButton, '保存桌台');
+      final save = find.widgetWithText(FilledButton, '保存并开放预订');
       expect(t.widget<FilledButton>(save).onPressed, isNull);
       await t.tap(find.text('加载更多桌台'));
       await t.pumpAndSettle();
@@ -147,6 +147,11 @@ void main() {
       });
       expect(find.text('A01 · C03'), findsOneWidget);
       expect(find.textContaining('桌台待定'), findsNothing);
+      expect(find.text('已开放预订'), findsOneWidget);
+      await t.ensureVisible(find.text('选择桌台'));
+      await t.tap(find.text('选择桌台'));
+      await t.pumpAndSettle();
+      expect(find.text('保存桌台变更'), findsOneWidget);
       expect(t.takeException(), isNull);
     },
   );
@@ -187,7 +192,7 @@ void main() {
       await t.ensureVisible(find.text('选择桌台'));
       await t.tap(find.text('选择桌台'));
       await t.pumpAndSettle();
-      final save = find.widgetWithText(FilledButton, '保存桌台');
+      final save = find.widgetWithText(FilledButton, '保存并开放预订');
       Future<void> toggle(String name) async {
         await t.ensureVisible(find.text(name));
         await t.tap(find.text(name));
