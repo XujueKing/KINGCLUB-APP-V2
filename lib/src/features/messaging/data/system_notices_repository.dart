@@ -253,6 +253,9 @@ class SystemNoticesRepository {
   const SystemNoticesRepository({
     required this.readSession,
     required this.request,
+    this.contractNotices = const bool.fromEnvironment(
+      'KINGCLUB_CONTRACT_NOTICES',
+    ),
   });
   factory SystemNoticesRepository.secure(String baseUrl) {
     final client = KingclubSecureClient(baseUrl),
@@ -265,6 +268,7 @@ class SystemNoticesRepository {
   }
   final OrderingSessionReader readSession;
   final OrderingContextRequest request;
+  final bool contractNotices;
   List<String>? _identity(Map<String, dynamic>? session) {
     final account = session?['account'];
     final parts = [
@@ -298,8 +302,7 @@ class SystemNoticesRepository {
         'procurementNotices': 1,
         'partnerMessageNotices': 1,
         'membershipNotices': 1,
-        if (const bool.fromEnvironment('KINGCLUB_CONTRACT_NOTICES'))
-          'contractNotices': 1,
+        if (contractNotices) 'contractNotices': 1,
       }),
     );
   }
@@ -312,8 +315,7 @@ class SystemNoticesRepository {
           'procurementNotices': 1,
           'partnerMessageNotices': 1,
           'membershipNotices': 1,
-          if (const bool.fromEnvironment('KINGCLUB_CONTRACT_NOTICES'))
-            'contractNotices': 1,
+          if (contractNotices) 'contractNotices': 1,
           'partnerApproval': 1,
         }),
       );
@@ -338,8 +340,7 @@ class SystemNoticesRepository {
         'procurementNotices': 1,
         'partnerMessageNotices': 1,
         'membershipNotices': 1,
-        if (const bool.fromEnvironment('KINGCLUB_CONTRACT_NOTICES'))
-          'contractNotices': 1,
+        if (contractNotices) 'contractNotices': 1,
         'noticeRefs': ?ids,
         'throughSequence': ?throughSequence,
       }),

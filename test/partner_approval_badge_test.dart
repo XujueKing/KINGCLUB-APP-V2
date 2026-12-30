@@ -15,6 +15,7 @@ void main() {
       final calls = <Map<String, dynamic>>[];
       final controller = SystemNoticesController(
         SystemNoticesRepository(
+          contractNotices: true,
           readSession: () async => {
             'sessionId': 'test',
             'apiKeyId': 'key',

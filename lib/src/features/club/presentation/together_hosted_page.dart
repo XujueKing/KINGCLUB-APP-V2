@@ -259,6 +259,44 @@ class _HostedCard extends StatelessWidget {
                 style: memberRecordMetadata,
               ),
             ],
+            if (party.organizerEarnings case final earnings?) ...[
+              const Divider(color: memberRecordsLine, height: 24),
+              MemberRecordField(
+                text(
+                  '合同带局费率|Contract host rate|合約帶局費率|อัตราค่าจัดกิจกรรมตามสัญญา',
+                ),
+                '${moneyUnits(earnings.rateBps, precision: 2)}%',
+              ),
+              MemberRecordField(
+                text('有效计佣额|Eligible spend|有效計佣額|ยอดที่นำมาคิดค่าคอมมิชชัน'),
+                '¥${moneyCents(earnings.eligibleCents)}',
+              ),
+              MemberRecordField(
+                text('本人待生效|My pending earnings|本人待生效|รายได้ของฉันที่รอมีผล'),
+                '¥${moneyCents(earnings.pendingCents)}',
+              ),
+              MemberRecordField(
+                text('本人已生效|My matured earnings|本人已生效|รายได้ของฉันที่มีผลแล้ว'),
+                '¥${moneyCents(earnings.maturedCents)}',
+              ),
+              if (earnings.reversedCents > 0)
+                MemberRecordField(
+                  text('已冲正|Reversed|已沖正|ยอดที่ถูกกลับรายการ'),
+                  '¥${moneyCents(earnings.reversedCents)}',
+                ),
+              if (earnings.nextAvailableAt case final next?)
+                MemberRecordField(
+                  text('下笔生效时间|Next maturity|下筆生效時間|มีผลครั้งถัดไป'),
+                  '${reservationDate(next)} ${text('北京时间|Beijing time|北京時間|เวลาปักกิ่ง')}',
+                ),
+              const SizedBox(height: 6),
+              Text(
+                text(
+                  '有效计佣额已剔除冲正。关联推荐提成已从带局份额中扣除。已生效金额不等于可提现余额。|Eligible spend excludes reversals. Referral commissions are deducted from the host share. Matured earnings may differ from your withdrawable balance.|有效計佣額已扣除沖正。關聯推薦提成已從帶局份額中扣除。已生效金額不等於可提現餘額。|ยอดคิดค่าคอมมิชชันไม่รวมรายการที่ถูกกลับ ค่าคอมมิชชันแนะนำถูกหักจากส่วนแบ่งผู้จัดแล้ว รายได้ที่มีผลแล้วอาจต่างจากยอดที่ถอนได้',
+                ),
+                style: memberRecordMetadata.copyWith(height: 1.5),
+              ),
+            ],
             if (party.deposit case final deposit?) ...[
               const Divider(color: memberRecordsLine, height: 24),
               MemberRecordField(

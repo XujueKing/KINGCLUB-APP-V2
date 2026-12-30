@@ -1025,6 +1025,9 @@ class _MonthlyContractDetailState extends State<MonthlyContractDetailPage>
   @override
   Widget build(BuildContext c) {
     final item = _item;
+    final progress = item?['progress'] as Map?;
+    final bookings = progress?['bookings'];
+    final revenue = progress?['revenueCents'];
     return reservationScaffold(
       c,
       title: reservationText(c, '卡座签约合同|Table contract|卡座簽約合同|สัญญาโต๊ะ'),
@@ -1132,9 +1135,11 @@ class _MonthlyContractDetailState extends State<MonthlyContractDetailPage>
                     reservationRow(
                       reservationText(
                         c,
-                        '有效订台次数|Valid table bookings|有效訂台次數|จำนวนจองที่สำเร็จ',
+                        '有效订台次数目标|Valid table bookings target|有效訂台次數目標|เป้าหมายจำนวนจองที่สำเร็จ',
                       ),
-                      '${(item['progress'] as Map?)?['bookings'] ?? 0} / ${item['goalBookings']}',
+                      bookings == null
+                          ? '${item['goalBookings']}'
+                          : '$bookings / ${item['goalBookings']}',
                     ),
                   if (reservationCents(item['goalRevenueCents']) > 0)
                     reservationRow(
@@ -1142,7 +1147,9 @@ class _MonthlyContractDetailState extends State<MonthlyContractDetailPage>
                         c,
                         '营业收入目标|Revenue target|營業收入目標|เป้ารายได้',
                       ),
-                      'CNY ${reservationMoney((item['progress'] as Map?)?['revenueCents'] ?? '0')} / ${reservationMoney(item['goalRevenueCents'])}',
+                      revenue == null
+                          ? 'CNY ${reservationMoney(item['goalRevenueCents'])}'
+                          : 'CNY ${reservationMoney(revenue)} / ${reservationMoney(item['goalRevenueCents'])}',
                     ),
                   Text(
                     reservationText(

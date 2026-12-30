@@ -7,6 +7,20 @@ class HostDeposit {
   final int totalCents, remainingCents, releasedCents;
 }
 
+class OrganizerEarnings {
+  const OrganizerEarnings({
+    required this.rateBps,
+    required this.eligibleCents,
+    required this.pendingCents,
+    required this.maturedCents,
+    required this.reversedCents,
+    this.nextAvailableAt,
+  });
+
+  final int rateBps, eligibleCents, pendingCents, maturedCents, reversedCents;
+  final DateTime? nextAvailableAt;
+}
+
 class HostedParty {
   const HostedParty({
     required this.ref,
@@ -20,12 +34,14 @@ class HostedParty {
     required this.paidCount,
     required this.admittedCount,
     this.deposit,
+    this.organizerEarnings,
   });
 
   final String ref, theme, storeName, publisherType, status;
   final DateTime startsAt, endsAt;
   final int capacity, paidCount, admittedCount;
   final HostDeposit? deposit;
+  final OrganizerEarnings? organizerEarnings;
 }
 
 class DepositEntry {

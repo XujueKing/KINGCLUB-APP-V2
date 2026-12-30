@@ -560,6 +560,24 @@ class SecureTogetherPlayRepository
         releasedCents: released,
       );
     }
+    final earnings = row['organizerEarnings'];
+    OrganizerEarnings? organizerEarnings;
+    if (earnings != null) {
+      if (publisher != 'collaborator' ||
+          earnings is! Map ||
+          earnings['rateBps'] is! int) {
+        _invalid();
+      }
+      final next = earnings['nextAvailableAt'];
+      organizerEarnings = OrganizerEarnings(
+        rateBps: earnings['rateBps'] as int,
+        eligibleCents: _money(earnings['eligibleCents']),
+        pendingCents: _money(earnings['pendingCents']),
+        maturedCents: _money(earnings['maturedCents']),
+        reversedCents: _money(earnings['reversedCents']),
+        nextAvailableAt: next == null ? null : _venue(_date(next)),
+      );
+    }
     return HostedParty(
       ref: _ref(row['ref']),
       theme: _text(row['theme']),
@@ -572,6 +590,7 @@ class SecureTogetherPlayRepository
       paidCount: paid,
       admittedCount: admitted,
       deposit: deposit,
+      organizerEarnings: organizerEarnings,
     );
   }
 

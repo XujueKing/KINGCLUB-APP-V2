@@ -101,6 +101,7 @@ const partnerCopy = {
   'monthlyTables': '我的签约卡座|My contracted tables|我的簽約卡座|โต๊ะตามสัญญาของฉัน',
   'monthlyTasks': '卡座签约任务|Table contract tasks|卡座簽約任務|งานสัญญาโต๊ะ',
   'partyRef': '派对编号|Party reference|派對編號|รหัสปาร์ตี้',
+  'party_scheduled': '已排期|Scheduled|已排期|กำหนดวันแล้ว',
   'party_published': '已发布|Published|已發佈|เผยแพร่แล้ว',
   'party_cancelled': '已取消|Cancelled|已取消|ยกเลิกแล้ว',
   'party_ended': '已结束|Ended|已結束|สิ้นสุดแล้ว',

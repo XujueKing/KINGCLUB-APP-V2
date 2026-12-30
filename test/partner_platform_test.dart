@@ -121,6 +121,35 @@ void main() {
       expect(value.split('|').every((s) => s.isNotEmpty), isTrue);
     }
   });
+  testWidgets('my parties shows the scheduled status', (tester) async {
+    await tester.pumpWidget(
+      app((p) async {
+        if (p['action'] != 'parties') return snapshot(approved: true);
+        return {
+          'items': [
+            {
+              'ref': 'session-1',
+              'title': 'Test store',
+              'status': 'scheduled',
+              'startsAt': '2030-01-11 20:00',
+              'endsAt': '2030-01-12 02:00',
+              'amountCents': '0',
+            },
+          ],
+        };
+      }),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('我的派对'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的派对'));
+    await tester.pumpAndSettle();
+    expect(find.text('已排期'), findsOneWidget);
+  });
   testWidgets('unknown request failure is not displayed as no application', (
     tester,
   ) async {

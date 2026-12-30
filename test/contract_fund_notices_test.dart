@@ -38,19 +38,21 @@ void main() {
   test('received funds notify once and retain server unread count', () async {
     var rows = <Map<String, dynamic>>[];
     final arrivals = <SystemNotice>[];
+    final contractFlags = <Object?>[];
     final subscription = SystemNoticesController.arrivals.listen(
       (event) => arrivals.add(event.notice),
     );
     final controller = SystemNoticesController(
       SystemNoticesRepository(
+        contractNotices: true,
         readSession: () async => {
           'sessionId': 'test',
           'apiKeyId': 'test',
           'apiKey': 'test',
           'account': {'userAccount': 'synthetic'},
         },
-      request: (_, params, _) async {
-          expect(params['contractNotices'], 1);
+        request: (_, params, _) async {
+          contractFlags.add(params['contractNotices']);
           return {
             'result': {
               'notices': rows,
@@ -78,7 +80,10 @@ void main() {
       },
     ];
     await controller.refresh();
+    expect(contractFlags, [1, 1]);
+    expect(arrivals.single.kind, 'partner_contract_received');
     await controller.refresh();
+    expect(contractFlags, [1, 1, 1]);
     expect(arrivals.length, 1);
     expect(controller.summary.unreadCount, 1);
     expect(

@@ -14,6 +14,7 @@ import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_read_history.dart';
 import 'package:kingclub/src/features/club/presentation/member_activity_records_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_today_page.dart';
+import 'package:kingclub/src/features/club/presentation/together_hosted_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_activity_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_artwork_contrast.dart';
 import 'package:kingclub/src/features/club/presentation/together_invitation_review.dart';
@@ -1737,6 +1738,76 @@ void main() {
     expect(find.text('返回今日'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('签约场次在同一次本人活动读取中展示服务端收益，按需显示冲正和下笔生效时间', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final calls = <String>[];
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => {
+        'account': {'userAccount': 'member'},
+        'sessionId': 'session',
+        'apiKeyId': 'key',
+        'apiKey': 'secret',
+      },
+      request: (id, params, _) async {
+        calls.add(id);
+        expect(params, {'view': 'hosted', 'limit': 20});
+        return {
+          'result': {
+            'view': 'hosted',
+            'items': [
+              {
+                'ref': 'contract-event',
+                'theme': '音乐派对',
+                'storeName': '门店',
+                'publisherType': 'collaborator',
+                'status': 'ended',
+                'startsAt': '2030-01-01T12:00:00.000Z',
+                'endsAt': '2030-01-01T18:00:00.000Z',
+                'capacity': 8,
+                'paidCount': 6,
+                'admittedCount': 4,
+                'organizerEarnings': {
+                  'rateBps': 1225,
+                  'eligibleCents': '590305',
+                  'pendingCents': '8020',
+                  'maturedCents': '60450',
+                  'reversedCents': '915',
+                  'nextAvailableAt': '2030-01-08T16:12:00.000Z',
+                },
+              },
+            ],
+          },
+        };
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        locale: kingSupportedLocales.first,
+        supportedLocales: kingSupportedLocales,
+        localizationsDelegates: kingLocalizationDelegates,
+        home: TogetherHostedPage(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, ['K261004001985']);
+    for (final label in [
+      '合同带局费率',
+      '12.25%',
+      '¥5,903.05',
+      '¥80.20',
+      '¥604.50',
+      '已冲正',
+      '¥9.15',
+      '2030-01-09 00:12 北京时间',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.textContaining('已生效金额不等于可提现余额'), findsOneWidget);
+    expect(find.text('押金明细'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'hosted events page keeps host deposits separate from guest payments',
     (tester) async {
@@ -1754,6 +1825,7 @@ void main() {
       expect(find.text('门店官方'), findsOneWidget);
       expect(find.text('已排期'), findsOneWidget);
       expect(find.text('签约合作者'), findsOneWidget);
+      expect(find.text('合同带局费率'), findsNothing);
       expect(
         find.text('2027-01-01 20:00 – 2027-01-02 02:00'),
         findsNWidgets(3),

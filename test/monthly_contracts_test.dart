@@ -44,6 +44,41 @@ Future<void> page(WidgetTester t, Widget w, {Locale? locale}) async {
 }
 
 void main() {
+  for (final hasProgress in [false, true]) {
+    testWidgets(
+      'contract targets distinguish missing and zero progress ($hasProgress)',
+      (t) async {
+        await page(
+          t,
+          MonthlyContractDetailPage(
+            contractRef: terms()['ref'],
+            call: (_) async => {
+              'items': [
+                {
+                  ...terms(),
+                  'status': 'active',
+                  'canClaim': false,
+                  if (hasProgress)
+                    'progress': {'bookings': 0, 'revenueCents': '0'},
+                },
+              ],
+            },
+          ),
+        );
+        await t.scrollUntilVisible(
+          find.text('履约目标与规则'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text(hasProgress ? '0 / 20' : '20'), findsOneWidget);
+        expect(
+          find.text(hasProgress ? 'CNY 0.00 / 10,000.00' : 'CNY 10,000.00'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'funded contract displays separate amounts without signing or payment action',
     (t) async {
