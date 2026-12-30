@@ -426,6 +426,65 @@ void main() {
     },
   );
   testWidgets(
+    'paid cancellation has its own confirmation and keeps manual assignment',
+    (t) async {
+      final calls = <Map<String, dynamic>>[];
+      final paidParty = {
+        ...emptyParty,
+        'paidCount': 1,
+        'canCancelParty': 0,
+        'canCancelPaidParty': true,
+      };
+      await mount(
+        t,
+        PartyAllocationPage(
+          storeRef: 'store',
+          call: (p) async {
+            calls.add(p);
+            if (p['action'] == 'workspace') {
+              return {
+                'items': [if (calls.length == 1) paidParty],
+              };
+            }
+            if (p['action'] == 'detail') {
+              return {
+                ...detail(),
+                'party': paidParty,
+                'members': [(detail()['members'] as List).first],
+              };
+            }
+            return {
+              'storeRef': 'store',
+              'partyRef': 'party',
+              'cancelled': true,
+            };
+          },
+        ),
+        size: const Size(320, 568),
+      );
+      await t.tap(find.text('查看分座'));
+      await t.pumpAndSettle();
+      expect(find.text('确认安排'), findsOneWidget);
+      expect(find.byType(RadioListTile<String>), findsOneWidget);
+      expect(find.text('取消活动'), findsNothing);
+      await t.tap(find.text('取消活动并退款'));
+      await t.pumpAndSettle();
+      expect(calls, hasLength(2));
+      expect(find.textContaining('实付全额原路退回'), findsOneWidget);
+      expect(find.textContaining('优惠券和金币'), findsOneWidget);
+      expect(find.textContaining('无需额外赔付'), findsOneWidget);
+      await t.tap(find.text('确认取消'));
+      await t.pumpAndSettle();
+      expect(calls[2], {
+        'action': 'cancelPaidParty',
+        'storeRef': 'store',
+        'partyRef': 'party',
+      });
+      expect(find.text('暂无可安排的商家活动'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
     'missing confirmation or a payment conflict never dismisses the party',
     (t) async {
       var attempts = 0;

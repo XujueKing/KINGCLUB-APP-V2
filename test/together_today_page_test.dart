@@ -425,6 +425,39 @@ void main() {
     }
   });
 
+  testWidgets('cancelled one-off event sends paid guests to refund progress', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final party = old.fixture(
+      activityCancelled: true,
+      weeklyFriday: false,
+      state: TogetherJoinState.cancelled,
+      bookingStatus: 'paid',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: kingSupportedLocales.first,
+        supportedLocales: kingSupportedLocales,
+        localizationsDelegates: kingLocalizationDelegates,
+        home: TogetherActivityPage(
+          party: party,
+          repository: Feed(),
+          onJoin: (_) async {},
+          onAdmission: (_) async {},
+          onViewed: () {},
+          initialReadComplete: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('退款处理中'), findsOneWidget);
+    expect(find.textContaining('购买记录'), findsOneWidget);
+    expect(find.bySemanticsLabel('邀请新成员'), findsNothing);
+    expect(find.text('查看已有入场券'), findsNothing);
+  });
+
   testWidgets('cancelled Friday bookings reflect the actual refund state', (
     tester,
   ) async {

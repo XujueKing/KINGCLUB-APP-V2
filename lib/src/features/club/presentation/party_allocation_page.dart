@@ -173,10 +173,12 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
   final Set<String> _selected = {};
   final Map<String, String> _requests = {};
   String? _table, _error;
-  bool _busy = false;
+  bool _assigning = false, _cancelling = false;
+  bool get _busy => _assigning || _cancelling;
 
   void _reload() {
     setState(() {
+      _error = null;
       _future = _load();
     });
   }
@@ -186,7 +188,10 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     if (mounted) _reload();
   }
 
-  Future<void> _cancelParty(Map<String, dynamic> party) async {
+  Future<void> _cancelParty(
+    Map<String, dynamic> party, {
+    bool paid = false,
+  }) async {
     final approved = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -198,8 +203,18 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
           ),
         ),
         content: Text(
-          '${party['theme']}\n${reservationDate(party['startsAt'])} – ${reservationDate(party['endsAt'])}\n\n'
-          '${reservationText(c, '取消后将关闭本场待付款的报名订单，释放全部预留桌位。|This will close all unpaid bookings for this session and release all reserved tables.|取消後將關閉本場待付款的報名訂單，釋放全部預留桌位。|การยกเลิกจะปิดรายการจองรอบนี้ที่ยังไม่ได้ชำระเงินและคืนโต๊ะที่จองไว้ทั้งหมดให้ว่าง')}',
+          [
+            '${party['theme']}\n${reservationDate(party['startsAt'])} – ${reservationDate(party['endsAt'])}',
+            reservationText(
+              c,
+              '取消后将关闭本场待付款的报名订单，释放全部预留桌位。|This will close all unpaid bookings for this session and release all reserved tables.|取消後將關閉本場待付款的報名訂單，釋放全部預留桌位。|การยกเลิกจะปิดรายการจองรอบนี้ที่ยังไม่ได้ชำระเงินและคืนโต๊ะที่จองไว้ทั้งหมดให้ว่าง',
+            ),
+            if (paid)
+              reservationText(
+                c,
+                '已确认报名的入场券将失效。参加者实付全额原路退回，退还已抵扣的优惠券和金币，商家无需额外赔付。退款到账时间以支付渠道为准。|Confirmed tickets will be void. Guests will receive full refunds to the original payment method and get their coupons and coins back. No extra compensation is due. Refund timing depends on the payment provider.|已確認報名的入場券將失效。參加者實付全額原路退回，退還已抵扣的優惠券和金幣，商家無需額外賠付。退款到帳時間以支付渠道為準。|บัตรที่ยืนยันแล้วจะใช้ไม่ได้ ผู้เข้าร่วมจะได้รับเงินคืนเต็มจำนวนผ่านช่องทางเดิม พร้อมคูปองและเหรียญที่ใช้ไป ร้านค้าไม่ต้องจ่ายค่าชดเชยเพิ่มเติม ระยะเวลาคืนเงินขึ้นอยู่กับผู้ให้บริการชำระเงิน',
+              ),
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -220,12 +235,12 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     );
     if (approved != true || !mounted) return;
     setState(() {
-      _busy = true;
+      _cancelling = true;
       _error = null;
     });
     try {
       final receipt = await widget.call({
-        'action': 'cancelParty',
+        'action': paid ? 'cancelPaidParty' : 'cancelParty',
         'storeRef': widget.storeRef,
         'partyRef': widget.partyRef,
       });
@@ -238,7 +253,7 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _cancelling = false;
         _error = e is AuthFailure && e.code.startsWith('PARTY_ALLOCATION_')
             ? e.message
             : reservationText(
@@ -266,7 +281,7 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     final bookings = _selected.toList()..sort();
     final key = jsonEncode([_table, bookings]);
     setState(() {
-      _busy = true;
+      _assigning = true;
       _error = null;
     });
     try {
@@ -299,7 +314,7 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _assigning = false);
     }
   }
 
@@ -313,6 +328,9 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
           members = reservationRows(data?['members']);
       final canCancel =
           reservationFlag(party?['canCancelParty']) &&
+          party?['ref'] == widget.partyRef;
+      final canCancelPaid =
+          reservationFlag(party?['canCancelPaidParty']) &&
           party?['ref'] == widget.partyRef;
       final canAssign = !canCancel && reservationFlag(party?['canAssign']);
       final enabled = canAssign && !_busy;
@@ -341,10 +359,10 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                   c,
                   '查看活动详情|Activity details|查看活動詳情|ดูรายละเอียดกิจกรรม',
                 ),
-                _openActivity,
+                _busy ? null : _openActivity,
               )
             : reservationButton(
-                _busy
+                _assigning
                     ? reservationText(c, '正在确认…|Confirming…|正在確認…|กำลังยืนยัน…')
                     : reservationText(
                         c,
@@ -371,12 +389,39 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                     style: const TextStyle(fontSize: 22, color: Colors.white),
                   ),
                   const SizedBox(height: 12),
-                  if (canCancel)
+                  if (canCancel || canCancelPaid)
                     Text(
                       '${reservationDate(party?['startsAt'])} – ${reservationDate(party?['endsAt'])}',
                       style: const TextStyle(color: Colors.white60),
-                    )
-                  else
+                    ),
+                  if (canCancelPaid) ...[
+                    const SizedBox(height: 12),
+                    reservationButton(
+                      reservationText(
+                        c,
+                        _cancelling ? '正在取消…|Cancelling…|正在取消…|กำลังยกเลิก…' : '取消活动并退款|Cancel and refund|取消活動並退款|ยกเลิกและคืนเงิน',
+                      ),
+                      _busy ? null : () => _cancelParty(party!, paid: true),
+                      outline: true,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_error != null) ...[
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : _reload,
+                      child: Text(
+                        reservationText(
+                          c,
+                          '刷新活动|Refresh activity|重新整理活動|รีเฟรชกิจกรรม',
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!canCancel)
                     Text(
                       reservationText(
                         c,
@@ -456,14 +501,6 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                                 subtitle: Text(_guestSeat(c, m)),
                               ),
                         ],
-                      ),
-                    ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 20),
-                      child: Text(
-                        _error!,
-                        style: const TextStyle(color: Colors.redAccent),
                       ),
                     ),
                 ],

@@ -1159,6 +1159,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   !_party.hasEnded)
                                 _personalQuote(_party),
                               if (_weekly &&
+                                  !_party.activityCancelled &&
                                   _party.bookingUnavailable &&
                                   !_party.bookingClosed &&
                                   !_party.hasAdmissionTicket &&
@@ -1170,7 +1171,15 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                                 const SizedBox(height: 16),
                               ],
-                              if (_invitationReview)
+                              if (_party.activityCancelled)
+                                Text(
+                                  togetherCancellationNotice(context, _party),
+                                  style: const TextStyle(
+                                    color: Color(0xffd6c3aa),
+                                    height: 1.6,
+                                  ),
+                                )
+                              else if (_invitationReview)
                                 TogetherInvitationReview(
                                   title: _party.theme,
                                   week: _reviewWeek,
@@ -1268,6 +1277,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 for (final request in _party.seatRequests)
                                   _seatReviewCard(request),
                               if (!_invitationReview &&
+                                  !_party.activityCancelled &&
                                   !_party.scheduleOnly &&
                                   widget.repository
                                       is TogetherRemovalRepository)

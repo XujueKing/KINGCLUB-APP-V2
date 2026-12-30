@@ -430,11 +430,16 @@ void main() {
     expect(find.byType(QrImageView), findsOneWidget);
     updated = fixture(
       state: TogetherJoinState.cancelled,
+      activityCancelled: true,
+      weeklyFriday: false,
+      bookingStatus: 'paid',
       admissionCode: 'ticket',
     );
     await tester.pump(const Duration(seconds: 30));
     expect(find.byType(QrImageView), findsNothing);
-    expect(find.text('活动已取消'), findsOneWidget);
+    expect(find.textContaining('Refund pending'), findsOneWidget);
+    expect(find.textContaining('Purchase history'), findsOneWidget);
+    expect(find.text('Refunded'), findsNothing);
   });
 
   testWidgets(

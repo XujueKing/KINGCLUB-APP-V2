@@ -431,7 +431,7 @@ class TogetherParty {
     if (!activityCancelled || bookingStatus == 'refunded' || admissionUsed) {
       return bookingStatus;
     }
-    return weeklyFriday && bookingStatus == 'paid' ? 'refunding' : 'cancelled';
+    return bookingStatus == 'paid' ? 'refunding' : 'cancelled';
   }
 
   final String? bookingRef;

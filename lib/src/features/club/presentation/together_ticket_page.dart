@@ -6,10 +6,21 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/design_system/king_components.dart';
 import '../data/together_play.dart';
 import 'legacy_club_components.dart';
+import 'reservation_components.dart' show reservationText;
 import 'together_date_picker.dart';
 import 'together_play_page.dart';
 import 'together_removal_page.dart';
 import 'together_seat_cards.dart';
+
+String togetherCancellationNotice(BuildContext context, TogetherParty party) {
+  final status = party.myReceipt?.refundStatus ?? party.bookingRecordStatus;
+  return reservationText(context, switch (status) {
+    'review' => '退款待人工核对。请到「购买记录」查看进度。|Refund under review. Check Purchase history for updates.|退款待人工核對。請到「購買記錄」查看進度。|กำลังตรวจสอบการคืนเงิน ดูความคืบหน้าได้ที่ประวัติการซื้อ',
+    'processing' || 'refunding' => '活动已取消，退款处理中。请到「购买记录」查看进度。|Activity cancelled. Refund pending. Check Purchase history for updates.|活動已取消，退款處理中。請到「購買記錄」查看進度。|ยกเลิกกิจกรรมแล้ว กำลังคืนเงิน ดูความคืบหน้าได้ที่ประวัติการซื้อ',
+    'refunded' => '活动已取消。退款及抵扣退回详情请查看「购买记录」。|Activity cancelled. See Purchase history for refund and credit details.|活動已取消。退款及抵扣退回詳情請查看「購買記錄」。|ยกเลิกกิจกรรมแล้ว ดูรายละเอียดการคืนเงินและสิทธิ์ได้ที่ประวัติการซื้อ',
+    _ => '活动已取消|Activity cancelled|活動已取消|ยกเลิกกิจกรรมแล้ว',
+  });
+}
 
 /// Old ticket.wxml geometry, populated only by the selected member ticket.
 class TogetherTicketPage extends StatefulWidget {
@@ -206,12 +217,12 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
         ? '入场码已遮盖'
         : party.admissionUsed
         ? '已入场'
+        : party.activityCancelled
+        ? togetherCancellationNotice(context, party)
         : party.bookingStatus == 'refunded'
-        ? '已退款'
+        ? reservationText(context, '已退款|Refunded|已退款|คืนเงินแล้ว')
         : party.state == TogetherJoinState.cancelled
-        ? party.bookingRecordStatus == 'refunding'
-              ? '活动已取消 · 退款中'
-              : '活动已取消'
+        ? togetherCancellationNotice(context, party)
         : _expired
         ? '已过期'
         : _checking
