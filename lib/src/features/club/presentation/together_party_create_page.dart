@@ -17,6 +17,7 @@ import 'reservation_components.dart' show reservationDate, reservationText;
 import 'together_publish_confirmation_page.dart';
 import 'together_store_picker_page.dart';
 import 'legacy_club_components.dart';
+import 'friday_schedule_page.dart';
 import '../../../core/design_system/king_components.dart';
 
 class TogetherPartyCreatePage extends StatefulWidget {
@@ -1272,7 +1273,25 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   }
 
   List<String> get _steps => widget.publisherType != null
-      ? ['确认发布门店', '主题与活动方案', '位置、时间与套餐', '设置参加规则', '完善活动介绍']
+      ? [
+          reservationText(context, '选择活动排期|Schedule|選擇活動排期|กำหนดการ'),
+          reservationText(
+            context,
+            '主题与活动方案|Event details|主題與活動方案|รายละเอียดกิจกรรม',
+          ),
+          reservationText(
+            context,
+            '位置、时间与套餐|Tables, time and package|位置、時間與套餐|โต๊ะ เวลา และแพ็กเกจ',
+          ),
+          reservationText(
+            context,
+            '设置参加规则|Entry rules|設置參加規則|เงื่อนไขเข้าร่วม',
+          ),
+          reservationText(
+            context,
+            '完善活动介绍|Description and artwork|完善活動介紹|รายละเอียดและรูปภาพ',
+          ),
+        ]
       : ['选择城市与门店', '主题与组局方案', '预订卡座与套餐', '设置参加规则', '完善活动介绍'];
 
   void _previous() {
@@ -1461,6 +1480,192 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         : '选择日期时间';
   }
 
+  void _selectFrequency(_Frequency mode) {
+    final first = widget.fridayStartsAt
+        .where((date) => date.isAfter(DateTime.now()))
+        .firstOrNull;
+    setState(() {
+      _fridayStart = mode == _Frequency.friday ? first : null;
+      _dailyCount = mode == _Frequency.daily ? 2 : 1;
+      if (mode == _Frequency.friday) _autoSeatHours = null;
+      if (mode == _Frequency.friday ||
+          (mode == _Frequency.daily && _fee == TogetherFeeMode.hostTreat)) {
+        _fee = TogetherFeeMode.aa;
+        _plan = 'AA组局';
+      }
+      _error = null;
+    });
+  }
+
+  Widget _officialStart() {
+    String t(String values) => reservationText(context, values);
+    final store = _store!;
+    final slots = widget.fridayStartsAt.where((d) => d.isAfter(DateTime.now()));
+    final current = _fridayStart != null
+        ? _Frequency.friday
+        : _daily
+        ? _Frequency.daily
+        : _Frequency.once;
+    Widget choice(_Frequency mode, IconData icon, String label, String detail) {
+      final selected = mode == current;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Material(
+          color: selected ? const Color(0xff302b26) : const Color(0xff202020),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: selected
+                ? const BorderSide(color: legacyGold)
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            key: ValueKey('publish-${mode.name}'),
+            selected: selected,
+            selectedColor: legacyGold,
+            onTap: () {
+              if (!selected) _selectFrequency(mode);
+            },
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 7,
+            ),
+            leading: Icon(icon, color: legacyGold),
+            title: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                detail,
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            trailing: Icon(
+              selected ? Icons.check_circle : Icons.circle_outlined,
+              color: selected ? legacyGold : Colors.white30,
+              size: 21,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.storefront_outlined,
+                color: legacyGold,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  store.name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 19,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            store.address.startsWith(widget.cityName)
+                ? store.address
+                : [
+                    widget.cityName,
+                    if (store.address.isNotEmpty) store.address,
+                  ].join(' · '),
+            style: const TextStyle(color: Colors.white60, fontSize: 13),
+          ),
+          const SizedBox(height: 26),
+          choice(
+            _Frequency.once,
+            Icons.event_outlined,
+            t('单场活动|One-off event|單場活動|กิจกรรมครั้งเดียว'),
+            t(
+              '自选日期、时间和卡座|Choose the date, time and tables|自選日期、時間和卡座|เลือกวัน เวลา และโต๊ะ',
+            ),
+          ),
+          choice(
+            _Frequency.daily,
+            Icons.date_range_outlined,
+            t('连续多天|Daily series|連續多天|หลายวันติดต่อกัน'),
+            t(
+              '每天同一时段，各场独立报名|Same time each day, separate bookings|每天同一時段，各場獨立報名|เวลาเดียวกันทุกวัน แยกจองแต่ละรอบ',
+            ),
+          ),
+          if (slots.isNotEmpty)
+            choice(
+              _Frequency.friday,
+              Icons.event_repeat_outlined,
+              t(
+                '每周五 · AA 派对|Friday AA series|每週五 · AA 派對|ปาร์ตี้ AA ทุกวันศุกร์',
+              ),
+              t(
+                '北京时间 20:00 至次日 02:00|20:00–02:00 next day, Beijing time|北京時間 20:00 至次日 02:00|20:00–02:00 วันถัดไป เวลาโดยปักกิ่ง',
+              ),
+            ),
+          if (_fridayStart != null) ...[
+            Text(
+              t('选择首场日期|First Friday|選擇首場日期|เลือกวันศุกร์แรก'),
+              style: const TextStyle(color: Colors.white70),
+            ),
+            _fridayDates(slots),
+          ],
+          if (widget.publication != null)
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: legacyGold),
+              icon: const Icon(Icons.calendar_month_outlined, size: 19),
+              label: Text(
+                t('管理周五排期|Manage Fridays|管理週五排期|จัดการตารางวันศุกร์'),
+              ),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => FridaySchedulePage(
+                    storeRef: store.ref,
+                    storeName: store.name,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fridayDates(Iterable<DateTime> slots) => Wrap(
+    spacing: 10,
+    children: [
+      for (final slot in slots)
+        ChoiceChip(
+          label: Text(TogetherPartySchedule.beijingTime(slot).substring(0, 10)),
+          selected: slot == _fridayStart,
+          onSelected: (_) => setState(() {
+            _fridayStart = slot;
+            _error = null;
+          }),
+        ),
+    ],
+  );
+
   Widget _frequency() {
     final now = DateTime.now();
     final slots = widget.fridayStartsAt.where((t) => t.isAfter(now)).toList();
@@ -1492,14 +1697,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
             },
             onValueChanged: (frequency) {
               if (frequency == null || frequency == selected) return;
-              setState(() {
-                _fridayStart = frequency == _Frequency.friday
-                    ? slots.firstOrNull
-                    : null;
-                _dailyCount = frequency == _Frequency.daily ? 2 : 1;
-                if (frequency == _Frequency.friday) _autoSeatHours = null;
-                _error = null;
-              });
+              _selectFrequency(frequency);
             },
           ),
           if (_fridayStart != null) ...[
@@ -1511,22 +1709,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
               ),
               style: const TextStyle(color: legacyGold),
             ),
-            Wrap(
-              spacing: 10,
-              children: [
-                for (final slot in slots)
-                  ChoiceChip(
-                    label: Text(
-                      TogetherPartySchedule.beijingTime(slot).substring(0, 10),
-                    ),
-                    selected: slot == _fridayStart,
-                    onSelected: (_) => setState(() {
-                      _fridayStart = slot;
-                      _error = null;
-                    }),
-                  ),
-              ],
-            ),
+            _fridayDates(slots),
           ],
         ],
       ),
@@ -1607,7 +1790,14 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
             if (widget.publisherType != null)
               kingAppBar(
                 context: context,
-                title: const Text('发布AA邀请'),
+                title: _official
+                    ? Text(
+                        reservationText(
+                          context,
+                          '发布活动|Publish event|發佈活動|เผยแพร่กิจกรรม',
+                        ),
+                      )
+                    : const Text('发布AA邀请'),
                 foregroundColor: Colors.white,
                 leading: KingBackButton(onPressed: _previous),
               )
@@ -1663,15 +1853,32 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      '${_step + 1} / ${_steps.length}',
-                      style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 12,
+                  Row(
+                    children: [
+                      if (_official)
+                        Expanded(
+                          child: Text(
+                            _steps[_step],
+                            style: const TextStyle(
+                              color: legacyGold,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        )
+                      else
+                        const Spacer(),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '${_step + 1} / ${_steps.length}',
+                          style: const TextStyle(
+                            color: Colors.white38,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -1696,7 +1903,9 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                 key: ValueKey('personal-party-step-$_step'),
                 padding: EdgeInsets.zero,
                 children: [
-                  if (_step == 0) ...[
+                  if (_step == 0 && _official && _store != null)
+                    _officialStart()
+                  else if (_step == 0) ...[
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         24,
@@ -1793,22 +2002,24 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                                   TogetherFeeMode.aa,
                                 ),
                               ),
-                              SizedBox(
-                                width: width,
-                                child: _planOption(
-                                  '男A女免',
-                                  '男士分摊 · 女士免费',
-                                  TogetherFeeMode.menPay,
+                              if (_fridayStart == null)
+                                SizedBox(
+                                  width: width,
+                                  child: _planOption(
+                                    '男A女免',
+                                    '男士分摊 · 女士免费',
+                                    TogetherFeeMode.menPay,
+                                  ),
                                 ),
-                              ),
-                              SizedBox(
-                                width: width,
-                                child: _planOption(
-                                  '我请客',
-                                  '我买单 · 邀请参加',
-                                  TogetherFeeMode.hostTreat,
+                              if (_fridayStart == null && !_daily)
+                                SizedBox(
+                                  width: width,
+                                  child: _planOption(
+                                    '我请客',
+                                    '我买单 · 邀请参加',
+                                    TogetherFeeMode.hostTreat,
+                                  ),
                                 ),
-                              ),
                               SizedBox(
                                 width: width,
                                 child: _planOption(

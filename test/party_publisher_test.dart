@@ -131,6 +131,27 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      await tap('Friday AA series');
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      await tap('2030-01-11');
+      await tap('下一步');
+      expect(find.text('男A女免'), findsNothing);
+      expect(find.text('我请客'), findsNothing);
+      await tap('上一步');
+      expect(
+        t
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '2030-01-11'))
+            .selected,
+        isTrue,
+      );
+      await tap('Daily series');
+      expect(find.byType(ChoiceChip), findsNothing);
+      await tap('下一步');
+      expect(find.text('男A女免'), findsOneWidget);
+      expect(find.text('我请客'), findsNothing);
+      await tap('上一步');
+      await tap('One-off event');
+      expect(find.byType(ChoiceChip), findsNothing);
       await tap('下一步');
       await tap('AA组局');
       await t.enterText(find.widgetWithText(TextField, '活动主题'), '活动');
