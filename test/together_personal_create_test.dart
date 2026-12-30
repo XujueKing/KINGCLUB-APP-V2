@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
 import 'package:kingclub/src/features/club/data/together_store.dart';
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
+import 'package:kingclub/src/features/club/presentation/reservation_components.dart';
 import 'package:kingclub/src/features/club/presentation/together_party_create_page.dart';
 import 'package:kingclub/src/features/club/presentation/together_store_picker_page.dart';
 
@@ -54,6 +57,7 @@ Future<void> mount(
   WidgetTester t, {
   Size size = const Size(390, 844),
   bool merchant = false,
+  DateTimeRange? contract,
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -113,7 +117,22 @@ Future<void> mount(
           RepaintBoundary(key: const ValueKey('capture'), child: child!),
       home: TogetherPartyCreatePage(
         personal: !merchant,
-        publisherType: merchant ? 'official' : null,
+        publisherType: contract != null
+            ? 'collaborator'
+            : merchant
+            ? 'official'
+            : null,
+        contractRef: contract == null ? null : 'contract',
+        contractStartsAt: contract?.start.toUtc(),
+        contractEndsAt: contract?.end.toUtc(),
+        initialTable: contract == null
+            ? null
+            : const TogetherTable(
+                ref: 'A-table',
+                storeRef: 'A',
+                name: 'V1',
+                maximumSeats: 4,
+              ),
         initialStore: merchant
             ? const TogetherStore(
                 ref: 'A',
@@ -155,6 +174,36 @@ Future<void> enter(WidgetTester t, String label, String text) async {
 }
 
 void main() {
+  testWidgets(
+    'signed booth picker stays within the contract down to the minute',
+    (t) async {
+      final start = DateTime(DateTime.now().year + 2, 1, 2, 21, 15);
+      final end = start.add(const Duration(minutes: 90));
+      await mount(
+        t,
+        merchant: true,
+        contract: DateTimeRange(start: start, end: end),
+      );
+      await tap(t, '下一步');
+      await tap(t, 'AA组局');
+      await enter(t, '活动主题', 'Test activity');
+      await enter(t, '欢迎语', 'Test welcome');
+      t.testTextInput.hide();
+      await t.pumpAndSettle();
+      await tap(t, '下一步');
+      expect(find.text(reservationDate(start)), findsOneWidget);
+      await tap(t, reservationDate(end));
+      await tap(t, 'OK');
+      final picker = t.widget<CupertinoDatePicker>(
+        find.byType(CupertinoDatePicker),
+      );
+      expect(picker.minimumDate, start.add(const Duration(minutes: 1)));
+      expect(picker.maximumDate, end);
+      await tap(t, '确定');
+      expect(find.text(reservationDate(end)), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'merchant selects several reserved tables and sees per-table package total',
     (t) async {

@@ -15,10 +15,12 @@ import '../data/reservation_products.dart';
 import 'reservation_components.dart';
 import 'contract_fund_evidence_page.dart';
 
-String contractStatus(BuildContext c, Object? value) =>
-    reservationText(c, switch (value) {
+String contractStatus(BuildContext c, Map<String, dynamic> item) =>
+    reservationText(c, switch (item['status']) {
       'draft' => '草稿|Draft|草稿|ฉบับร่าง',
-      'published' => '可领取|Available|可領取|รับได้',
+      'published' when reservationFlag(item['canClaim']) =>
+        '可领取|Available|可領取|รับได้',
+      'published' => '已发布|Published|已發布|เผยแพร่แล้ว',
       'funding' => '待资金确认|Awaiting funds|待資金確認|รอยืนยันเงิน',
       'active' => '已签约|Signed|已簽約|ลงนามแล้ว',
       _ => '已撤回|Withdrawn|已撤回|ถอนแล้ว',
@@ -162,7 +164,7 @@ class _MonthlyContractsState extends State<MonthlyContractsPage> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    contractStatus(c, item['status']),
+                    contractStatus(c, item),
                     style: const TextStyle(color: reservationGold),
                   ),
                   const SizedBox(height: 16),
@@ -987,6 +989,39 @@ class _MonthlyContractDetailState extends State<MonthlyContractDetailPage>
     }
   }
 
+  String _signingNotice(BuildContext c, Map<String, dynamic> item) {
+    final reasons = [
+      if (item['tableAvailable'] case false || 0)
+        reservationText(
+          c,
+          '该桌位已不可用，请联系门店负责人核对。|This table is unavailable. Please check with the store owner.|該桌位已不可用，請聯絡門店負責人核對。|โต๊ะนี้ไม่พร้อมใช้งาน โปรดติดต่อเจ้าของร้าน',
+        ),
+      if (item['commissionConfigured'] case false || 0)
+        reservationText(
+          c,
+          '需门店负责人先完成派对佣金设置。|The store owner needs to set up party commissions first.|需門店負責人先完成派對佣金設定。|เจ้าของร้านต้องตั้งค่าคอมมิชชันปาร์ตี้ก่อน',
+        ),
+      if (item['fundingAvailable'] case false || 0) ...[
+        if (reservationCents(item['guaranteeCents']) > 0)
+          reservationText(
+            c,
+            '保证金支付尚未开通。|Guarantee payments are not yet available.|保證金支付尚未開通。|ยังไม่เปิดรับชำระเงินประกัน',
+          ),
+        if (reservationCents(item['contractCents']) > 0)
+          reservationText(
+            c,
+            '承包金支付尚未开通。|Contract payments are not yet available.|承包金支付尚未開通。|ยังไม่เปิดรับชำระเงินตามสัญญา',
+          ),
+      ],
+    ];
+    return reasons.isEmpty
+        ? reservationText(
+            c,
+            '当前暂不能签约，请向门店负责人确认领取条件。|Signing is unavailable. Check eligibility with the store owner.|目前暫不能簽約，請向門店負責人確認領取條件。|ขณะนี้ยังลงนามไม่ได้ โปรดตรวจสอบเงื่อนไขกับเจ้าของร้าน',
+          )
+        : reasons.join('\n');
+  }
+
   @override
   Widget build(BuildContext c) {
     final item = _item;
@@ -1020,9 +1055,21 @@ class _MonthlyContractDetailState extends State<MonthlyContractDetailPage>
                   Text('${item['storeName']} · ${item['tableName']}'),
                   const SizedBox(height: 12),
                   Text(
-                    contractStatus(c, item['status']),
+                    contractStatus(c, item),
                     style: const TextStyle(color: reservationGold),
                   ),
+                  if (item['status'] == 'published' &&
+                      !reservationFlag(item['canClaim']))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        _signingNotice(c, item),
+                        style: const TextStyle(
+                          color: reservationGold,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
                   reservationRow(
                     reservationText(
                       c,
@@ -1059,7 +1106,11 @@ class _MonthlyContractDetailState extends State<MonthlyContractDetailPage>
                         ? '${(item['organizerBps'] as num) / 100}%'
                         : reservationText(
                             c,
-                            '按签约时等级|Level at signing|按簽約時等級|ระดับเมื่อลงนาม',
+                            item['status'] == 'published' &&
+                                    (item['commissionConfigured'] == false ||
+                                        item['commissionConfigured'] == 0)
+                                ? '待门店设置|Awaiting store setup|待門店設定|รอร้านค้าตั้งค่า'
+                                : '按签约时等级|Level at signing|按簽約時等級|ระดับเมื่อลงนาม',
                           ),
                   ),
                 ],

@@ -1,10 +1,30 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/features/club/data/secure_together_publication.dart';
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_store.dart';
+import 'package:kingclub/src/features/club/presentation/party_publisher_page.dart';
 
 void main() {
+  test('activity must fit the contract and may last exactly 24 hours', () {
+    final first = DateTime.utc(2027, 1, 1);
+    final last = first.add(const Duration(days: 2));
+    final now = first.subtract(const Duration(days: 1));
+    final schedule = TogetherPartySchedule(
+      contractStartsAt: first,
+      contractEndsAt: last,
+    );
+    const minute = Duration(minutes: 1);
+    final middle = first.add(const Duration(days: 1));
+    expect(schedule.validate(first, middle, now), isNull);
+    expect(schedule.validate(middle, last, now), isNull);
+    expect(schedule.validate(first.subtract(minute), first, now), isNotNull);
+    expect(schedule.validate(last, last.add(minute), now), isNotNull);
+    expect(schedule.validate(first, middle.add(minute), now), '单场活动最长24小时');
+    expect(schedule.validate(first, middle, first), isNotNull);
+  });
+
   final session = <String, dynamic>{
     'account': {'userAccount': 'publisher-test'},
     'sessionId': 's',
@@ -51,6 +71,92 @@ void main() {
         'endsAt': '2030-02-01T00:00:00Z',
       },
   };
+  testWidgets(
+    'upload and refresh update only approved artwork and keep the draft',
+    (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      var reads = 0;
+      final service = SecureTogetherPublication(
+        readSession: () async => session,
+        request: (id, params, _) async {
+          if (id == 'K261004001994') {
+            return {
+              'result': {
+                'items': [
+                  {'ref': 'pending', 'status': 'pending', 'name': '待审图'},
+                ],
+              },
+            };
+          }
+          expect(id, 'K261008002052');
+          expect(params['contractRef'], 'contract-test');
+          final result = projection('collaborator');
+          reads++;
+          if (reads == 3) throw Exception('reload failed');
+          (result['artwork'] as List).first['name'] = '素材$reads';
+          return {'result': result};
+        },
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: PartyPublisherPage(
+            storeRef: 'store-test',
+            contractRef: 'contract-test',
+            publication: service,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      // Artwork thumbnails can still be loading after the picker has opened.
+      Future<void> transition() async {
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        await t.pump();
+      }
+
+      Future<void> tap(String label) async {
+        final target = find.text(label).first;
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await transition();
+      }
+
+      await tap('下一步');
+      await tap('AA组局');
+      await t.enterText(find.widgetWithText(TextField, '活动主题'), '活动');
+      await t.enterText(find.widgetWithText(TextField, '欢迎语'), '欢迎');
+      await tap('下一步');
+      await tap('请选择');
+      await tap('Test package');
+      await tap('下一步');
+      await t.enterText(find.widgetWithText(TextField, '每人金额（元）'), '99');
+      await tap('下一步');
+      await t.enterText(find.widgetWithText(TextField, '活动介绍与包含内容'), '保留这段介绍');
+      await tap('自行上传');
+      expect(find.text('上传组局素材'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await transition();
+      expect(find.text('待审图'), findsNothing);
+      await tap('素材2');
+      await tap('刷新素材');
+      expect(find.text('暂时无法读取素材，请重试'), findsOneWidget);
+      await tap('刷新素材');
+      await tap('素材4');
+      expect(find.text('保留这段介绍'), findsOneWidget);
+      await tap('素材库');
+      expect(find.text('素材4'), findsOneWidget);
+      expect(reads, 4);
+      await t.binding.handlePopRoute();
+      await transition();
+      await tap('上一步');
+      await tap('上一步');
+      expect(find.text('V1'), findsOneWidget);
+      expect(find.text('Test package'), findsOneWidget);
+    },
+  );
   test('one workspace supplies all publication pickers and trusted publisher payload', () async {
     for (final kind in ['official', 'collaborator']) {
       final calls = <String>[];

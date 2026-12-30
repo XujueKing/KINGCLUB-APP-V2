@@ -28,6 +28,30 @@ class TogetherArtwork {
   final String? rejectionReason;
 }
 
+class TogetherPartySchedule {
+  const TogetherPartySchedule({this.contractStartsAt, this.contractEndsAt});
+
+  final DateTime? contractStartsAt, contractEndsAt;
+
+  DateTime latestEnd(DateTime start) {
+    final limit = start.add(const Duration(hours: 24));
+    final end = contractEndsAt;
+    return end != null && end.isBefore(limit) ? end.toLocal() : limit;
+  }
+
+  String? validate(DateTime? start, DateTime? end, DateTime now) {
+    if (start == null || end == null) return '请选择活动开始和结束时间';
+    if (!start.isAfter(now)) return '活动开始时间需晚于当前时间';
+    if (!end.isAfter(start)) return '结束时间需晚于开始时间';
+    if (contractStartsAt?.isAfter(start) == true ||
+        contractEndsAt?.isBefore(end) == true) {
+      return '活动开始和结束时间须在签约期内';
+    }
+    if (end.isAfter(latestEnd(start))) return '单场活动最长24小时';
+    return null;
+  }
+}
+
 /// Creation input only. The server must recheck table capacity, asset approval,
 /// authenticated host rights and quote the wallet hold before publication.
 class TogetherPartyDraft {
@@ -48,6 +72,7 @@ class TogetherPartyDraft {
     this.additionalPosters = const [],
     this.official = false,
     this.contractRef,
+    this.schedule = const TogetherPartySchedule(),
     this.allowCoins = false,
     this.table,
     this.tablePool = const [],
@@ -61,6 +86,7 @@ class TogetherPartyDraft {
   final TogetherStore store;
   final bool official, allowCoins;
   final String? contractRef;
+  final TogetherPartySchedule schedule;
   bool get backedPublication => official || contractRef != null;
   final TogetherTable? table;
   final List<TogetherTable> tablePool;
@@ -109,9 +135,8 @@ class TogetherPartyDraft {
             ))) {
       return '请选择1至30个本店预留位置，请勿重复';
     }
-    if (!startsAt.isAfter(now) || !endsAt.isAfter(startsAt)) {
-      return '请检查活动开始和结束时间';
-    }
+    final timeError = schedule.validate(startsAt, endsAt, now);
+    if (timeError != null) return timeError;
     if (capacity < 2) return '总人数至少为2人';
     if (maleSeats != null ||
         femaleSeats != null ||

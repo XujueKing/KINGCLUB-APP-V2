@@ -4,13 +4,17 @@ import 'package:kingclub/src/features/club/data/secure_together_publication.dart
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_store.dart';
+import 'package:kingclub/src/features/club/presentation/reservation_components.dart';
 import 'package:kingclub/src/features/club/presentation/together_publish_confirmation_page.dart';
 
 void main() {
-  for (final official in [false, true]) {
+  for (final publisher in ['personal', 'official', 'collaborator']) {
     testWidgets(
-      'publishes with correct deposit and stable retries official=$official',
+      'publishes with correct deposit and stable retries for $publisher',
       (tester) async {
+        final official = publisher == 'official';
+        final backed = publisher != 'personal';
+        final expires = DateTime.now().toUtc().add(const Duration(minutes: 10));
         final calls = <Map<String, dynamic>>[];
         final session = <String, dynamic>{
           'account': {'userAccount': 'member'},
@@ -22,23 +26,18 @@ void main() {
           readSession: () async => session,
           request: (id, p, _) async {
             if (id == 'K261002001984') {
-              expect(
-                (p['draft'] as Map)['publisherType'],
-                official ? 'official' : 'personal',
-              );
+              expect((p['draft'] as Map)['publisherType'], publisher);
               return {
                 'result': {
                   'quoteRef': 'quote',
                   'totalCents': '100000',
-                  'depositCents': official ? '0' : '100000',
+                  'depositCents': backed ? '0' : '100000',
                   'priceCents': '15000',
                   'genderPricing': {
                     'malePriceCents': '15000',
                     'femalePriceCents': '5000',
                   },
-                  'expiresAt': DateTime.now()
-                      .add(const Duration(minutes: 10))
-                      .toIso8601String(),
+                  'expiresAt': expires.toIso8601String(),
                   'policyVersion': 'v1',
                 },
               };
@@ -49,7 +48,7 @@ void main() {
             return {
               'result': {
                 'partyRef': 'published-party',
-                'frozenCents': official ? '0' : '100000',
+                'frozenCents': backed ? '0' : '100000',
               },
             };
           },
@@ -66,18 +65,17 @@ void main() {
           cityCode: '430200',
           address: '地址',
         );
+        const table = TogetherTable(
+          ref: 'booth',
+          storeRef: 'store',
+          name: 'A01',
+          maximumSeats: 10,
+        );
         final draft = TogetherPartyDraft(
           official: official,
-          tablePool: official
-              ? const [
-                  TogetherTable(
-                    ref: 'booth',
-                    storeRef: 'store',
-                    name: 'A01',
-                    maximumSeats: 10,
-                  ),
-                ]
-              : const [],
+          tablePool: official ? const [table] : const [],
+          contractRef: publisher == 'collaborator' ? 'contract' : null,
+          table: publisher == 'collaborator' ? table : null,
           theme: '活动',
           cityCode: '430200',
           store: store,
@@ -122,11 +120,27 @@ void main() {
         );
         await tester.tap(find.text('发布'));
         await tester.pumpAndSettle();
+        if (backed) {
+          expect(find.text(reservationDate(draft.startsAt)), findsOneWidget);
+          expect(find.text(reservationDate(draft.endsAt)), findsOneWidget);
+          expect(find.text(official ? '预留位置' : '签约位置'), findsOneWidget);
+          expect(find.text('A01'), findsOneWidget);
+          expect(find.text('10 人'), findsOneWidget);
+          expect(find.text('套餐 × 1'), findsOneWidget);
+          expect(find.text('¥1,000.00'), findsOneWidget);
+          expect(find.textContaining(reservationDate(expires)), findsOneWidget);
+        }
         expect(
-          find.text(official ? '商家官方活动 · 无需押金' : '冻结 APP 余额 ¥1,000.00'),
+          find.text(switch (publisher) {
+            'official' => '商家官方活动 · 无需押金',
+            'collaborator' => '签约位置活动 · 无需另付押金',
+            _ => '冻结 APP 余额 ¥1,000.00',
+          }),
           findsOneWidget,
         );
         expect(find.text('男士 ¥150.00 / 位 · 女士 ¥50.00 / 位'), findsOneWidget);
+        await tester.scrollUntilVisible(find.byType(Checkbox), 200);
+        await tester.pumpAndSettle();
         expect(
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
@@ -143,6 +157,24 @@ void main() {
         await tester.tap(find.byType(FilledButton));
         await tester.pumpAndSettle();
         expect(calls[0], calls[1]);
+        if (backed) {
+          expect(published, isNull);
+          expect(find.text('发布成功'), findsOneWidget);
+          expect(find.text('published-party'), findsOneWidget);
+          expect(find.text('查看活动'), findsOneWidget);
+          expect(find.byType(Checkbox), findsNothing);
+          if (official) {
+            await tester.scrollUntilVisible(
+              find.text('完成'),
+              180,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.tap(find.text('完成'));
+          } else {
+            await tester.binding.handlePopRoute();
+          }
+          await tester.pumpAndSettle();
+        }
         expect(published, 'published-party');
       },
     );

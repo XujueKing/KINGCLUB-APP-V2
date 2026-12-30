@@ -7,7 +7,7 @@ import 'reservation_components.dart';
 import 'together_artwork_upload_page.dart';
 import 'together_party_create_page.dart';
 
-/// Loads the entire wizard once; venue, package and artwork pickers reuse it.
+/// Venue, package and artwork pickers share the initial workspace.
 class PartyPublisherPage extends StatefulWidget {
   const PartyPublisherPage({
     super.key,
@@ -37,17 +37,19 @@ class _PartyPublisherState extends State<PartyPublisherPage> {
     _load();
   }
 
+  Future<PartyPublisherWorkspace> _workspace() => publication.workspace(
+    storeRef: widget.storeRef,
+    publisherType: publisherType,
+    contractRef: widget.contractRef,
+  );
+
   Future<void> _load() async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final data = await publication.workspace(
-        storeRef: widget.storeRef,
-        publisherType: publisherType,
-        contractRef: widget.contractRef,
-      );
+      final data = await _workspace();
       if (mounted) setState(() => _data = data);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -100,6 +102,7 @@ class _PartyPublisherState extends State<PartyPublisherPage> {
       publication: publication,
       loadPackages: (_) async => data.packages,
       loadLibrary: () async => data.artwork,
+      refreshLibrary: () async => (await _workspace()).artwork,
       uploadArtwork: () async {
         await Navigator.of(c).push(
           MaterialPageRoute<void>(

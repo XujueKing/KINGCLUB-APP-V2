@@ -209,6 +209,13 @@ void main() {
       expect(find.text('已取消 · 退款处理中'), findsOneWidget);
       expect(find.text('已确认开场'), findsNothing);
       expect(find.textContaining('退回完成'), findsNothing);
+      status = 'review';
+      await t.tap(find.byIcon(Icons.refresh));
+      await t.pumpAndSettle();
+      expect(find.textContaining('退款需人工核对'), findsOneWidget);
+      expect(find.text(friday['partyRef'] as String), findsOneWidget);
+      expect(find.textContaining('退款处理中'), findsNothing);
+      expect(find.text('取消本场'), findsNothing);
       status = 'refunded';
       await t.tap(find.byIcon(Icons.refresh));
       await t.pumpAndSettle();

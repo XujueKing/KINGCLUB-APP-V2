@@ -247,17 +247,18 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
               names.isEmpty ? '—' : names.join(' · '),
             ),
           ],
-          if (cancelStatus != null)
+          if (cancelStatus != null) ...[
             Text(
-              reservationText(
-                c,
-                cancelStatus == 'refunded'
-                    ? '已取消 · 退款及抵扣退回完成|Cancelled · Refunds and deductions restored|已取消 · 退款及抵扣退回完成|ยกเลิกแล้ว · คืนเงินและสิทธิ์เรียบร้อย'
-                    : '已取消 · 退款处理中|Cancelled · Refunds in progress|已取消 · 退款處理中|ยกเลิกแล้ว · กำลังคืนเงิน',
-              ),
+              reservationText(c, switch (cancelStatus) {
+                'refunded' => '已取消 · 退款及抵扣退回完成|Cancelled · Refunds and deductions restored|已取消 · 退款及抵扣退回完成|ยกเลิกแล้ว · คืนเงินและสิทธิ์เรียบร้อย',
+                'review' => '已取消 · 退款需人工核对，请将场次编号交给平台客服|Cancelled · Refund needs review. Send the event ID to support.|已取消 · 退款需人工核對，請將場次編號交給平台客服|ยกเลิกแล้ว · ต้องตรวจสอบการคืนเงิน กรุณาส่งรหัสรอบให้ฝ่ายบริการ',
+                _ => '已取消 · 退款处理中|Cancelled · Refunds in progress|已取消 · 退款處理中|ยกเลิกแล้ว · กำลังคืนเงิน',
+              }),
               style: const TextStyle(color: reservationGold),
-            )
-          else ...[
+            ),
+            if (cancelStatus == 'review')
+              SelectableText(slot['partyRef'] as String),
+          ] else ...[
             if (unavailable)
               Text(
                 reservationText(

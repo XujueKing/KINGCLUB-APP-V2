@@ -62,8 +62,66 @@ void main() {
       );
       expect(calls, 1);
       expect(find.text('CNY 100.00'), findsOneWidget);
+      expect(find.textContaining('当前暂不能签约'), findsOneWidget);
+      expect(find.textContaining('支付尚未开通'), findsNothing);
+      expect(find.textContaining('佣金设置'), findsNothing);
       expect(find.byType(FilledButton), findsNothing);
       expect(find.byType(CheckboxListTile), findsNothing);
+    },
+  );
+  testWidgets(
+    'published contract explains unavailable inventory, commission and required funds',
+    (t) async {
+      await page(
+        t,
+        MonthlyContractDetailPage(
+          contractRef: terms()['ref'],
+          call: (_) async => {
+            'items': [
+              {
+                ...terms(),
+                'canClaim': false,
+                'tableAvailable': 0,
+                'commissionConfigured': false,
+                'contractCents': '20000',
+                'fundingAvailable': 0,
+              },
+            ],
+          },
+        ),
+      );
+      expect(find.text('已发布'), findsOneWidget);
+      expect(find.text('可领取'), findsNothing);
+      expect(find.textContaining('桌位已不可用'), findsOneWidget);
+      expect(find.textContaining('门店负责人先完成派对佣金设置'), findsOneWidget);
+      expect(find.text('待门店设置'), findsOneWidget);
+      expect(find.textContaining('承包金支付尚未开通'), findsOneWidget);
+      expect(find.textContaining('保证金支付尚未开通'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+    },
+  );
+  testWidgets(
+    'zero-cost contracts can still be claimed without funded signing',
+    (t) async {
+      await page(
+        t,
+        MonthlyContractDetailPage(
+          contractRef: terms()['ref'],
+          call: (_) async => {
+            'items': [
+              {
+                ...terms(),
+                'tableAvailable': true,
+                'commissionConfigured': 1,
+                'fundingAvailable': false,
+              },
+            ],
+          },
+        ),
+      );
+      expect(find.text('可领取'), findsOneWidget);
+      expect(find.text('领取并签约'), findsOneWidget);
+      expect(find.textContaining('支付尚未开通'), findsNothing);
     },
   );
   testWidgets(

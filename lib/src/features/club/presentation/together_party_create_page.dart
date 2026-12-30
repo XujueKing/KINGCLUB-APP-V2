@@ -13,6 +13,7 @@ import '../data/together_rule_summary.dart';
 import '../data/together_play.dart';
 import '../data/together_store.dart';
 import '../data/secure_together_publication.dart';
+import 'reservation_components.dart' show reservationDate;
 import 'together_publish_confirmation_page.dart';
 import 'together_store_picker_page.dart';
 import 'legacy_club_components.dart';
@@ -25,6 +26,7 @@ class TogetherPartyCreatePage extends StatefulWidget {
     required this.cityName,
     required this.onBack,
     this.loadLibrary,
+    this.refreshLibrary,
     required this.uploadArtwork,
     this.onReview,
     this.publication,
@@ -51,6 +53,7 @@ class TogetherPartyCreatePage extends StatefulWidget {
   final Future<List<TogetherPackage>> Function(String storeRef)? loadPackages;
   final VoidCallback onBack;
   final Future<List<TogetherArtwork>> Function()? loadLibrary;
+  final Future<List<TogetherArtwork>> Function()? refreshLibrary;
   final Future<TogetherArtwork?> Function() uploadArtwork;
 
   /// Opens the authoritative deposit quote/terms confirmation. Not publication.
@@ -93,7 +96,12 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       _fee != TogetherFeeMode.hostTreat &&
       (_genderRatio || _fee == TogetherFeeMode.menPay);
   DateTime? _start, _end;
+  TogetherPartySchedule get _schedule => TogetherPartySchedule(
+    contractStartsAt: widget.contractStartsAt,
+    contractEndsAt: widget.contractEndsAt,
+  );
   TogetherArtwork? _background;
+  List<TogetherArtwork>? _refreshedLibrary;
   final List<TogetherArtwork> _posters = [];
   TogetherArtwork? get _poster => _posters.firstOrNull;
   bool _busy = false;
@@ -120,13 +128,15 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     _table = widget.initialTable;
     if (_official && _table != null) _tablePool.add(_table!);
     if (widget.contractStartsAt != null) {
-      final now = DateTime.now().add(const Duration(hours: 1));
-      _start =
-          (widget.contractStartsAt!.isAfter(now)
-                  ? widget.contractStartsAt!
-                  : now)
-              .toLocal();
-      _end = _start!.add(const Duration(hours: 3));
+      final range = _startRange();
+      if (range != null) {
+        final preferred = _minute(DateTime.now()).add(const Duration(hours: 1));
+        _setStart(
+          preferred.isBefore(range.start) || preferred.isAfter(range.end)
+              ? range.start
+              : preferred,
+        );
+      }
     }
     if (_store != null) _place.text = _store!.address;
     if (_table != null) _capacity.text = '${_table!.maximumSeats.clamp(2, 6)}';
@@ -137,6 +147,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.cityCode != widget.cityCode ||
         oldWidget.stores != widget.stores) {
+      _refreshedLibrary = null;
       _store = null;
       _package = null;
       _table = null;
@@ -396,38 +407,130 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     super.dispose();
   }
 
-  Future<void> _pickTime(bool start) async {
+  DateTime _minute(DateTime d) =>
+      DateTime(d.year, d.month, d.day, d.hour, d.minute);
+
+  DateTimeRange? _startRange() {
     final now = DateTime.now();
-    final initial = (start ? _start : _end) ?? _start ?? now;
+    var first = _minute(now).add(const Duration(minutes: 1));
+    final contract = widget.contractStartsAt?.toLocal();
+    if (contract != null && contract.isAfter(first)) {
+      first = _minute(contract);
+      if (first.isBefore(contract)) {
+        first = first.add(const Duration(minutes: 1));
+      }
+    }
+    final end = widget.contractEndsAt?.toLocal();
+    final last = end == null
+        ? DateTime(now.year + 1, now.month, now.day, 23, 59)
+        : _minute(end).subtract(const Duration(minutes: 1));
+    return first.isAfter(last) ? null : DateTimeRange(start: first, end: last);
+  }
+
+  void _setStart(DateTime start) {
+    _start = start;
+    final last = _minute(_schedule.latestEnd(start));
+    if (_end == null || !_end!.isAfter(start) || _end!.isAfter(last)) {
+      final preferred = start.add(const Duration(hours: 3));
+      _end = preferred.isAfter(last) ? last : preferred;
+    }
+  }
+
+  Future<void> _pickTime(bool start) async {
+    final range = _startRange();
+    if (range == null) {
+      setState(() => _error = '签约期内已没有可选时段');
+      return;
+    }
+    if (!start && (_start == null || _start!.isBefore(range.start))) {
+      setState(() => _error = '请先选择有效的活动开始时间');
+      return;
+    }
+    final first = start ? range.start : _start!.add(const Duration(minutes: 1));
+    final last = start ? range.end : _minute(_schedule.latestEnd(_start!));
+    final current = (start ? _start : _end) ?? first;
+    final initial = current.isBefore(first)
+        ? first
+        : current.isAfter(last)
+        ? last
+        : current;
     final date = await showDatePicker(
       context: context,
-      firstDate: DateUtils.dateOnly(now),
-      lastDate: DateTime(now.year + 1, now.month, now.day),
+      firstDate: first,
+      lastDate: last,
       initialDate: initial,
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null || !mounted) return;
-    final value = DateTime(
+    final min = DateUtils.isSameDay(date, first) ? first : date;
+    final max = DateUtils.isSameDay(date, last)
+        ? last
+        : DateTime(date.year, date.month, date.day, 23, 59);
+    var selected = DateTime(
       date.year,
       date.month,
       date.day,
-      time.hour,
-      time.minute,
+      initial.hour,
+      initial.minute,
     );
+    if (selected.isBefore(min)) selected = min;
+    if (selected.isAfter(max)) selected = max;
+    final value = await showModalBottomSheet<DateTime>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: SizedBox(
+          height: 270,
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheet),
+                    child: const Text('取消'),
+                  ),
+                  Flexible(
+                    child: Text(
+                      '${start ? '开始' : '结束'} · ${reservationDate(date).split(' ').first}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheet, selected),
+                    child: const Text('确定'),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.time,
+                  use24hFormat: true,
+                  initialDateTime: selected,
+                  minimumDate: min,
+                  maximumDate: max,
+                  onDateTimeChanged: (time) => selected = time,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (value == null || !mounted) return;
     setState(() {
+      _error = null;
       if (start) {
-        _start = value;
+        _setStart(value);
       } else {
         _end = value;
       }
     });
   }
 
-  Future<void> _pickArtwork(bool poster, {bool upload = false}) async {
+  Future<void> _pickArtwork(
+    bool poster, {
+    bool upload = false,
+    bool refresh = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -437,11 +540,18 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       TogetherArtwork? selected;
       if (upload) {
         selected = await widget.uploadArtwork();
-      } else {
-        final library =
-            (await (widget.loadLibrary ?? widget.publication!.artwork)())
-                .where((a) => a.status == TogetherArtworkStatus.approved)
-                .toList();
+        if (!mounted) return;
+      }
+      if (!upload || widget.refreshLibrary != null) {
+        if (upload || refresh) {
+          _refreshedLibrary = await widget.refreshLibrary!();
+        }
+        final items =
+            _refreshedLibrary ??
+            await (widget.loadLibrary ?? widget.publication!.artwork)();
+        final library = items
+            .where((a) => a.status == TogetherArtworkStatus.approved)
+            .toList();
         if (!mounted) return;
         selected = await showModalBottomSheet<TogetherArtwork>(
           context: context,
@@ -452,7 +562,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                 ? const Padding(
                     padding: EdgeInsets.all(30),
                     child: Text(
-                      '暂无可用样例',
+                      '暂无已审核通过的素材',
                       style: TextStyle(color: Colors.white70),
                     ),
                   )
@@ -618,6 +728,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     final draft = TogetherPartyDraft(
       official: _official,
       contractRef: widget.contractRef,
+      schedule: _schedule,
       allowCoins: _allowCoins,
       theme: _theme.text.trim(),
       cityCode: widget.cityCode,
@@ -723,6 +834,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   Widget _artwork(bool poster) {
     final asset = poster ? _poster : _background;
     final title = poster ? '活动海报' : '卡片背景';
+    final disabled = _busy || (poster && _posters.length == 3);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -750,20 +862,25 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
               asset.rejectionReason ?? '审核未通过，请重新选择',
           }, style: const TextStyle(color: Colors.white54)),
         ],
-        Row(
+        Wrap(
           children: [
             TextButton(
-              onPressed: _busy || (poster && _posters.length == 3)
-                  ? null
-                  : () => _pickArtwork(poster),
-              child: const Text('样例库'),
+              onPressed: disabled ? null : () => _pickArtwork(poster),
+              child: Text(widget.refreshLibrary == null ? '样例库' : '素材库'),
             ),
             TextButton(
-              onPressed: _busy || (poster && _posters.length == 3)
+              onPressed: disabled
                   ? null
                   : () => _pickArtwork(poster, upload: true),
               child: const Text('自行上传'),
             ),
+            if (widget.refreshLibrary != null)
+              TextButton(
+                onPressed: disabled
+                    ? null
+                    : () => _pickArtwork(poster, refresh: true),
+                child: const Text('刷新素材'),
+              ),
           ],
         ),
       ],
@@ -1029,17 +1146,9 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         error = '欢迎语请控制在500字以内';
       }
     } else if (_step == 2) {
-      if (_start == null || _end == null) {
-        error = '请选择活动开始和结束时间';
-      } else if (!_end!.isAfter(_start!)) {
-        error = '结束时间需晚于开始时间';
-      } else if (!_start!.isAfter(DateTime.now())) {
-        error = '活动开始时间需晚于当前时间';
-      } else if (_table == null) {
-        error = '请选择卡座';
-      } else if (_package == null) {
-        error = '请选择活动套餐';
-      }
+      error = _schedule.validate(_start, _end, DateTime.now());
+      if (_table == null) error ??= '请选择卡座';
+      if (_package == null) error ??= '请选择活动套餐';
     } else if (_step == 3) {
       final count = int.tryParse(_capacity.text);
       final male = int.tryParse(_maleSeats.text);
@@ -1378,20 +1487,33 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                     _group([
                       _selection(
                         '预订时间：',
-                        _start == null
-                            ? '选择日期时间'
-                            : _start.toString().substring(0, 16),
+                        _start == null ? '选择日期时间' : reservationDate(_start),
                         () => _pickTime(true),
                         accent: true,
                       ),
                       _selection(
                         '结束时间：',
-                        _end == null
-                            ? '选择日期时间'
-                            : _end.toString().substring(0, 16),
+                        _end == null ? '选择日期时间' : reservationDate(_end),
                         () => _pickTime(false),
                         accent: true,
                       ),
+                      if (widget.publisherType != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              widget.contractRef == null
+                                  ? '按本机时间选择，单场最长24小时'
+                                  : '签约期（本机时间）· 单场最长24小时\n${reservationDate(widget.contractStartsAt)} 至 ${reservationDate(widget.contractEndsAt)}',
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontSize: 13,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
                       _selection(
                         _official ? '预留位置：' : '签约位置：',
                         _official && _tablePool.isNotEmpty
