@@ -4,6 +4,7 @@ import '../../commerce/presentation/store_home_page.dart';
 import '../../auth/data/auth_repository_provider.dart';
 
 import '../../../core/design_system/king_back_gesture.dart';
+import '../../../core/formatters/money.dart';
 import '../data/friday_invitation_review_bookings.dart';
 import '../data/together_play.dart';
 import '../data/together_activity_invite.dart';
@@ -473,6 +474,61 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     }
   }
 
+  Widget _seatReviewCard(Map<String, dynamic> request) {
+    final choice = request['choice'];
+    String? target;
+    if (choice case {'mode': 'random'}) {
+      target = '系统随机分配';
+    } else if (choice case {
+      'mode': 'selected',
+      'tableRef': final String ref,
+      'seatIndex': final int seat,
+    }) {
+      final table = _party.tables.where((t) => t.ref == ref).firstOrNull;
+      if (table != null && seat >= 0 && seat < table.capacity) {
+        target = '${table.name} · ${seat + 1} 号';
+      }
+    }
+    final requestRef = request['ref'] as String;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${request['name'] ?? '会员'}申请调座',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text('目标座位 · ${target ?? '座位已不可用'}'),
+            Text(
+              '申请原因 · ${request['reason']}',
+              style: const TextStyle(color: Colors.white70, height: 1.5),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: _ready
+                      ? () => _reviewSeatChange(requestRef, false)
+                      : null,
+                  child: const Text('拒绝'),
+                ),
+                TextButton(
+                  onPressed: _ready && target != null
+                      ? () => _reviewSeatChange(requestRef, true)
+                      : null,
+                  child: const Text('批准'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _cardFlight(
     BuildContext context,
     Animation<double> animation,
@@ -582,11 +638,56 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     if (party.bookingClosed) return '已截止';
     if (party.offerUnavailable) return '暂停预订';
     if (party.bookingUnavailable) return '待定桌';
+    if (party.eligible == false) return '暂不可订';
     return switch (party.actionState) {
       TogetherJoinState.available => '预定',
       TogetherJoinState.pendingPayment => '继续付款',
       _ => party.actionLabel,
     };
+  }
+
+  Widget _personalQuote(TogetherParty party) {
+    if (!party.useBookingQuote && party.eligible == false) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Text(
+          '暂不符合报名条件\n${party.eligibilityReasons.join('\n')}',
+          style: const TextStyle(color: legacyPink, height: 1.6),
+        ),
+      );
+    }
+    final total = party.personalQuoteLabel;
+    if (total == null) return const SizedBox.shrink();
+    final base = party.personalBasePriceMinor;
+    final extra = party.ageSurchargeMinor ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(party.useBookingQuote ? '原单优惠前金额' : '本人优惠前金额'),
+              ),
+              Text(
+                total,
+                style: const TextStyle(
+                  fontSize: 20,
+                  color: Color(0xffd6c3aa),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          if (!party.useBookingQuote && base != null && extra > 0)
+            Text(
+              '入场费用 ¥${moneyCents(base)} + 年龄附加费 ¥${moneyCents(extra)}',
+              style: const TextStyle(color: Colors.white70, height: 1.6),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openTicket() async {
@@ -694,20 +795,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                 ],
               ),
               const Divider(height: 34, color: Colors.white12),
-              Row(
-                children: [
-                  const Expanded(child: Text('1 人 · 入场费用')),
-                  Text(
-                    party.priceLabel,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      color: Color(0xffd6c3aa),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
+              _personalQuote(party),
               const Text(
                 '$fridaySeatingRules\n配桌后可在「我的订单」查看卡座。',
                 style: TextStyle(color: Colors.white70, height: 1.6),
@@ -1024,7 +1112,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 const SizedBox(height: 16),
                               ],
                               if (!_invitationReview &&
-                                  !_party.displaysStoreBranding) ...[
+                                  (!_party.displaysStoreBranding ||
+                                      _party.participantCount >= 10)) ...[
                                 ListTile(
                                   contentPadding: EdgeInsets.zero,
                                   leading: TogetherStoreLogo(
@@ -1043,6 +1132,12 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                                 const SizedBox(height: 12),
                               ],
+                              if (!_invitationReview &&
+                                  _loaded &&
+                                  !_loading &&
+                                  _party.state != TogetherJoinState.cancelled &&
+                                  !_party.hasEnded)
+                                _personalQuote(_party),
                               if (_weekly &&
                                   _party.bookingUnavailable &&
                                   !_party.bookingClosed &&
@@ -1125,44 +1220,14 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                           : '申请调整座位',
                                     ),
                                   ),
-                                if (!_party.hasEnded &&
-                                    widget.repository
-                                        is SecureTogetherPlayRepository)
-                                  for (final request in _party.seatRequests)
-                                    Card(
-                                      child: ListTile(
-                                        title: Text(
-                                          '${request['name'] ?? '会员'}申请调座',
-                                        ),
-                                        subtitle: Text(
-                                          '${request['reason'] ?? ''}',
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            TextButton(
-                                              onPressed: _acting
-                                                  ? null
-                                                  : () => _reviewSeatChange(
-                                                      request['ref'] as String,
-                                                      false,
-                                                    ),
-                                              child: const Text('拒绝'),
-                                            ),
-                                            TextButton(
-                                              onPressed: _acting
-                                                  ? null
-                                                  : () => _reviewSeatChange(
-                                                      request['ref'] as String,
-                                                      true,
-                                                    ),
-                                              child: const Text('批准'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
                               ],
+                              if (!_invitationReview &&
+                                  !_party.hasEnded &&
+                                  !_party.activityCancelled &&
+                                  widget.repository
+                                      is SecureTogetherPlayRepository)
+                                for (final request in _party.seatRequests)
+                                  _seatReviewCard(request),
                               if (!_invitationReview &&
                                   !_party.scheduleOnly &&
                                   widget.repository
@@ -1198,18 +1263,6 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 TextButton(
                                   onPressed: _ready ? _openTicket : null,
                                   child: const Text('查看已有入场券'),
-                                ),
-                              if (!_invitationReview &&
-                                  _party.eligibilityReasons.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 24),
-                                  child: Text(
-                                    _party.eligibilityReasons.join('\n'),
-                                    style: const TextStyle(
-                                      color: legacyPink,
-                                      height: 1.6,
-                                    ),
-                                  ),
                                 ),
                               if (_party.rules.trim().isNotEmpty) ...[
                                 const SizedBox(height: 26),

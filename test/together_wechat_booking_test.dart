@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/features/club/data/secure_together_play_repository.dart';
 import 'package:kingclub/src/features/club/presentation/together_booking_page.dart';
 
+import 'together_booking_page_test.dart' show checkoutFixture;
 import 'together_play_test.dart' show fixture;
 
 void main() {
@@ -143,7 +144,7 @@ void main() {
         },
       ]);
       expect(find.text('查询付款结果'), findsOneWidget);
-      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(RadioListTile<String>), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -173,12 +174,9 @@ void main() {
             };
           }
           if (id == 'K261004001992') {
+            expect(params, {'bookingRef': 'booking'});
             return {
-              'result': {
-                'bookingRef': 'booking',
-                'storeRef': party.storeRef,
-                'items': [],
-              },
+              'result': {...checkoutFixture('booking'), 'storeEnabled': false},
             };
           }
           expect(id, 'K261004001995');
@@ -196,20 +194,34 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(RadioListTile<String>), findsNothing);
       await tester.tap(find.text('查询付款结果'));
       await tester.pumpAndSettle();
       expect(find.text('查看入场券'), findsNothing);
-      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(RadioListTile<String>), findsNothing);
       await tester.tap(find.text('取消本次微信付款'));
       await tester.pumpAndSettle();
       expect(actions, ['query', 'cancel']);
-      expect(find.byType(DropdownButton<String>), findsOneWidget);
+      expect(find.byType(RadioListTile<String>), findsNWidgets(3));
+      expect(
+        tester
+            .widget<RadioGroup<String>>(find.byType(RadioGroup<String>))
+            .groupValue,
+        isNull,
+      );
+      expect(find.text('请选择可用的付款方式'), findsOneWidget);
+      expect(find.text('本单暂不可用'), findsOneWidget);
       expect(find.textContaining('尚未扣款或占位'), findsOneWidget);
-      await tester.tap(find.text('本店储值（本金及可用赠送额）'));
+      await tester.ensureVisible(find.text('微信支付'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('微信支付').last);
+      await tester.tap(find.text('微信支付'));
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<RadioGroup<String>>(find.byType(RadioGroup<String>))
+            .groupValue,
+        'wechat',
+      );
       await tester.tap(find.text('确认付款'));
       await tester.pumpAndSettle();
       expect(find.text('核对原付款结果'), findsOneWidget);

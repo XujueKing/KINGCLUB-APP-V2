@@ -53,6 +53,7 @@ TogetherParty fixture({
   bool scheduleOnly = false,
   bool? weeklyFriday,
   List<TogetherActivityTable> tables = const [],
+  List<Map<String, dynamic>> seatRequests = const [],
   List<({String ref, DateTime startsAt})> sessions = const [],
   String? assignedTable,
   String? ticketNumber,
@@ -69,6 +70,8 @@ TogetherParty fixture({
   List<String> posterUrls = const [],
   bool? eligible,
   List<String> eligibilityReasons = const [],
+  int? personalBasePriceMinor,
+  int? ageSurchargeMinor,
   int? personalPriceMinor,
   String? cardKicker,
   String cardLayout = 'editorial',
@@ -98,6 +101,7 @@ TogetherParty fixture({
   scheduleOnly: scheduleOnly,
   weeklyFriday: weeklyFriday,
   tables: tables,
+  seatRequests: seatRequests,
   sessions: sessions,
   hostName: '样例发起人',
   cardKicker: cardKicker,
@@ -113,6 +117,8 @@ TogetherParty fixture({
   posterUrls: posterUrls,
   eligible: eligible,
   eligibilityReasons: eligibilityReasons,
+  personalBasePriceMinor: personalBasePriceMinor,
+  ageSurchargeMinor: ageSurchargeMinor,
   personalPriceMinor: personalPriceMinor,
   participants:
       participants ??

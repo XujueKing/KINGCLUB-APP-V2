@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/core/design_system/king_localizations.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
 import 'package:kingclub/src/features/club/data/friday_invitation_review_bookings.dart';
+import 'package:kingclub/src/features/club/data/secure_together_play_repository.dart';
 import 'package:kingclub/src/features/club/data/together_feed.dart';
 import 'package:kingclub/src/features/club/data/together_activity_invite.dart';
 import 'package:kingclub/src/features/club/presentation/together_activity_content.dart';
@@ -677,6 +678,105 @@ void main() {
     },
   );
 
+  testWidgets('full roster keeps store entry and names seats for review', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final party = old.fixture(
+      year: 2099,
+      count: 10,
+      tables: const [
+        TogetherActivityTable(
+          ref: 'booth',
+          name: '临窗卡座',
+          capacity: 10,
+          maleSeats: 5,
+          femaleSeats: 5,
+        ),
+      ],
+      seatRequests: [
+        for (final choice in [
+          const TogetherSeatChoice.selected('booth', 1),
+          const TogetherSeatChoice.random(),
+        ])
+          {'ref': 'move', 'choice': choice.toJson(), 'reason': '与朋友同桌'},
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        home: TogetherActivityPage(
+          party: party,
+          repository: SecureTogetherPlayRepository(
+            readSession: () async => null,
+            request: (_, _, _) async => fail('不应重复请求'),
+          ),
+          onJoin: (_) async {},
+          onAdmission: (_) async {},
+          onViewed: () {},
+          initialReadComplete: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final store = find.widgetWithText(ListTile, party.storeName);
+    expect(tester.widget<ListTile>(store).onTap, isNotNull);
+    expect(find.text('目标座位 · 临窗卡座 · 2 号'), findsOneWidget);
+    expect(find.text('目标座位 · 系统随机分配'), findsOneWidget);
+    expect(find.text('批准'), findsNWidgets(2));
+  });
+
+  testWidgets('Friday detail and reservation show the same member quote', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final feed = Feed();
+    feed.sessions['future'] = old.fixture(
+      ref: 'future',
+      year: 2099,
+      weeklyFriday: true,
+      scheduleOnly: true,
+      eligible: true,
+      personalBasePriceMinor: 5000,
+      ageSurchargeMinor: 2000,
+      personalPriceMinor: 7000,
+    );
+    await mount(tester, feed);
+    await tester.tap(find.byKey(const ValueKey('together-card-future')));
+    await tester.pumpAndSettle();
+    const breakdown = '入场费用 ¥50.00 + 年龄附加费 ¥20.00';
+    expect(find.text('¥70.00'), findsOneWidget);
+    expect(find.text(breakdown), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '预定'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    for (final line in ['¥70.00', breakdown]) {
+      expect(
+        find.descendant(of: sheet, matching: find.text(line)),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('Friday explains why a member cannot reserve', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final feed = Feed();
+    feed.sessions['future'] = old.fixture(
+      ref: 'future',
+      year: 2099,
+      weeklyFriday: true,
+      eligible: false,
+      eligibilityReasons: ['活动年龄上限为29周岁'],
+    );
+    await mount(tester, feed);
+    await tester.tap(find.byKey(const ValueKey('together-card-future')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('活动年龄上限为29周岁'), findsOneWidget);
+    final button = find.widgetWithText(FilledButton, '暂不可订');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+  });
+
   testWidgets('paused offer is distinct from an unplanned table', (
     tester,
   ) async {
@@ -722,6 +822,9 @@ void main() {
         year: 2099,
         day: 9,
         bookingStatus: 'paying',
+        bookingPayableMinor: 9900,
+        eligible: false,
+        eligibilityReasons: ['会员等级未达到本场要求'],
         state: TogetherJoinState.pendingPayment,
         bookingUnavailable: true,
       );
@@ -741,6 +844,9 @@ void main() {
       );
       await tester.dragFrom(const Offset(340, 180), const Offset(-300, 0));
       await tester.pumpAndSettle();
+      expect(find.text('原单优惠前金额'), findsOneWidget);
+      expect(find.text('¥99.00'), findsOneWidget);
+      expect(find.textContaining('会员等级未达到本场要求'), findsNothing);
       await tester.tap(find.widgetWithText(FilledButton, '核对付款'));
       expect(checked, 'published-next');
     },

@@ -113,6 +113,8 @@ class TogetherParty {
     this.seatGenders = const [],
     this.eligible,
     this.eligibilityReasons = const [],
+    this.personalBasePriceMinor,
+    this.ageSurchargeMinor,
     this.personalPriceMinor,
     this.confirmedCount,
     this.bookingStatus,
@@ -348,6 +350,8 @@ class TogetherParty {
     seatGenders: seatGenders,
     eligible: eligible,
     eligibilityReasons: eligibilityReasons,
+    personalBasePriceMinor: personalBasePriceMinor,
+    ageSurchargeMinor: ageSurchargeMinor,
     personalPriceMinor: personalPriceMinor,
     confirmedCount: confirmedCount,
     bookingStatus: bookingStatus,
@@ -367,7 +371,7 @@ class TogetherParty {
   final List<TogetherGender> seatGenders;
   final bool? eligible;
   final List<String> eligibilityReasons;
-  final int? personalPriceMinor;
+  final int? personalBasePriceMinor, ageSurchargeMinor, personalPriceMinor;
   final int? confirmedCount;
   final String? bookingStatus;
   // Cancellation precedes the refund. Keep the original payment state intact.
@@ -383,6 +387,18 @@ class TogetherParty {
 
   final String? bookingRef;
   final int? bookingPayableMinor;
+  bool get useBookingQuote =>
+      hasAdmissionTicket ||
+      bookingStatus == 'paid' ||
+      bookingStatus == 'paying';
+
+  String? get personalQuoteLabel {
+    if (!useBookingQuote && eligible == false) return null;
+    final amount = useBookingQuote ? bookingPayableMinor : personalPriceMinor;
+    if (amount == null) return null;
+    return amount == 0 ? '免费参加' : '¥${moneyCents(amount)}';
+  }
+
   int get participantCount => confirmedCount ?? participants.length;
 
   int get remaining => (capacity - participantCount).clamp(0, capacity);

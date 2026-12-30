@@ -46,18 +46,20 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
               IosWechatPayment.enabled));
   final requestRef = const Uuid().v4();
   TogetherBooking? booking;
+  late String? _bookingRef = widget.party.bookingRef;
+  TogetherCheckoutOptions? checkout;
   TogetherSeatChoice? seatChoice;
+  String? _seatLabel;
   bool get _offersSeatChoice =>
       !widget.party.weeklyFriday && widget.party.tables.isNotEmpty;
   bool busy = false;
   String? error;
-  String method = 'store_balance';
+  String? method = 'store_balance';
   final coinsInput = TextEditingController(text: '0');
   bool uncertain = false;
   bool get _needsPaymentCheck => uncertain || booking?.status == 'paying';
   int? sentCoins;
   String? sentMethod;
-  List<TogetherCoupon> coupons = [];
   TogetherCoupon? coupon, sentCoupon;
 
   @override
@@ -69,17 +71,11 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     super.dispose();
   }
 
-  Future<void> _pay() async {
+  Future<void> _pay(int coins, int amount) async {
     final b = booking;
     if (busy || uncertain || b == null || b.status != 'pending') return;
-    final coins = int.tryParse(coinsInput.text);
     final selectedCoupon = coupon;
-    final afterCoupon = b.payableMinor - (selectedCoupon?.discountMinor ?? 0);
-    if (coins == null || coins < 0 || coins * 10 > afterCoupon) {
-      setState(() => error = '请填写有效金币数，10金币抵1元');
-      return;
-    }
-    final selected = afterCoupon == coins * 10 ? 'free' : method;
+    final selected = amount == 0 ? 'free' : method!;
     sentCoupon = selectedCoupon;
     sentCoins = coins;
     sentMethod = selected;
@@ -102,7 +98,8 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
           coupon: selectedCoupon,
         );
         if (!mounted) return;
-        _applyPayment(result);
+        await _applyPayment(result);
+        if (!mounted) return;
         if (result.payment != null) {
           final launched = defaultTargetPlatform == TargetPlatform.iOS
               ? await IosWechatPayment.pay(result.payment!)
@@ -149,6 +146,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                     'STORE_BALANCE_DEBIT_UNAVAILABLE',
                     'STORE_BALANCE_RULES_UNAVAILABLE',
                     'TOGETHER_NOT_ELIGIBLE',
+                    'TOGETHER_CONTRACT_FORBIDDEN',
                     'TOGETHER_PRICE_CHANGED',
                     'TOGETHER_FULL',
                     'TOGETHER_GENDER_FULL',
@@ -217,6 +215,8 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     setState(() {
       busy = true;
       error = null;
+      booking = null;
+      checkout = null;
     });
     try {
       if (_offersSeatChoice && seatChoice == null) {
@@ -226,29 +226,26 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
           Navigator.pop(context);
           return;
         }
-        seatChoice = value;
+        _selectSeat(value, widget.party);
       }
       final result = await widget.repository.prepareBooking(
         widget.party.ref,
+        storeRef: widget.party.storeRef,
         requestRef: requestRef,
         seatChoice: seatChoice,
       );
-      if (widget.party.bookingRef != null &&
-          result.ref != widget.party.bookingRef) {
+      if (_bookingRef != null && result.ref != _bookingRef) {
         throw const AuthFailure('TOGETHER_BOOKING_CHANGED', '订单已变化，请返回刷新');
       }
-      final available = result.status == 'pending'
-          ? await widget.repository.coupons(result, widget.party.storeRef)
-          : <TogetherCoupon>[];
       if (mounted) {
         setState(() {
+          _bookingRef = result.ref;
           booking = result;
+          if (result.status == 'pending') _setCheckout(result.checkout!);
           if (result.status == 'paying') {
             uncertain = true;
             sentMethod = 'wechat';
           }
-          coupons = available;
-          coupon = null;
         });
       }
     } catch (e) {
@@ -260,19 +257,51 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     }
   }
 
+  void _setCheckout(TogetherCheckoutOptions options) {
+    checkout = options;
+    if (method == 'store_balance' && !options.storeEnabled ||
+        method == 'platform_cash' && !options.platformEnabled ||
+        method == 'wechat' && (!options.wechatEnabled || !_wechatAvailable)) {
+      method = null;
+    }
+    if (coupon == null) return;
+    final current = options.coupons
+        .where((c) => c.ref == coupon!.ref)
+        .firstOrNull;
+    if (current?.discountMinor == coupon!.discountMinor) coupon = current;
+  }
+
+  void _selectSeat(TogetherSeatChoice choice, TogetherParty source) {
+    seatChoice = choice;
+    _seatLabel = choice.tableRef == null
+        ? '系统随机分配座位'
+        : '自选座位 · ${source.tables.firstWhere((t) => t.ref == choice.tableRef).name} · ${choice.seatIndex! + 1} 号';
+  }
+
   Future<void> _changeSeat() async {
-    if (busy || uncertain || booking?.status != 'pending') return;
+    if (busy ||
+        uncertain ||
+        (booking != null && booking?.status != 'pending')) {
+      return;
+    }
     setState(() => busy = true);
     try {
       final fresh = await widget.repository.detail(widget.party.ref);
       if (!mounted) return;
+      if (fresh.storeRef != widget.party.storeRef ||
+          (fresh.bookingRef != null && fresh.bookingRef != _bookingRef)) {
+        booking = null;
+        checkout = null;
+        throw const AuthFailure('TOGETHER_BOOKING_CHANGED', '订单已变化，请返回刷新');
+      }
       final choice = await showTogetherSeatPicker(context, fresh);
       if (!mounted || choice == null) return;
-      setState(() => seatChoice = choice);
+      _selectSeat(choice, fresh);
     } catch (e) {
       if (mounted) {
         setState(() => error = e is AuthFailure ? e.message : '暂时无法读取座位');
       }
+      return;
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -285,7 +314,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     if (_foreground && _needsPaymentCheck) _checkPayment();
   }
 
-  void _applyPayment(TogetherWechatResult result) {
+  Future<void> _applyPayment(TogetherWechatResult result) async {
     if (!mounted || booking == null) return;
     final b = booking!;
     setState(() {
@@ -298,13 +327,21 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         payableMinor: b.payableMinor,
       );
       uncertain = result.status == 'paying';
-      if (result.status == 'pending' && sentMethod == 'wechat') {
-        coupon = null;
-        coinsInput.text = '0';
-      }
+      if (result.status == 'pending') checkout = null;
       error = result.status == 'paying' ? '正在核对微信付款，请勿重复付款' : null;
     });
     if (result.status == 'paid') Navigator.pop(context);
+    if (result.status == 'pending') {
+      try {
+        final options = await widget.repository.checkoutOptions(
+          b,
+          widget.party.storeRef,
+        );
+        if (mounted) setState(() => _setCheckout(options));
+      } catch (_) {
+        if (mounted) setState(() => error = '暂时无法更新商家券和余额');
+      }
+    }
   }
 
   Future<void> _checkPayment({bool cancel = false}) async {
@@ -330,14 +367,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         Navigator.pop(context);
         return;
       }
-      _applyPayment(result);
-      if (result.status == 'pending' && sentMethod == 'wechat') {
-        final available = await widget.repository.coupons(
-          b,
-          widget.party.storeRef,
-        );
-        if (mounted) setState(() => coupons = available);
-      }
+      await _applyPayment(result);
     } catch (e) {
       if (mounted) {
         setState(
@@ -351,18 +381,53 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
 
   String money(int amount) => '¥${moneyAmount((amount / 100))}';
 
+  String? _paymentProblem(
+    TogetherCheckoutOptions o,
+    int amount,
+    int coins,
+    int limit,
+  ) {
+    if (coupon != null && !o.coupons.contains(coupon)) return '原商家券已变更，请重新选择';
+    if (coins > o.coins) return '金币余额不足，可用 ${o.coins} 枚';
+    if (coins > limit) return '本单最多可用 $limit 枚金币';
+    if (amount == 0) return null;
+    switch (method) {
+      case null:
+        if (!o.storeEnabled &&
+            !o.platformEnabled &&
+            (!o.wechatEnabled || !_wechatAvailable)) {
+          return '本单暂无可用付款方式，请稍后重试';
+        }
+        return '请选择可用的付款方式';
+      case 'store_balance':
+        final available = o.availableStoreMinor(amount);
+        if (amount > available) return '本店储值不足，还差 ${money(amount - available)}';
+      case 'platform_cash':
+        if (amount > o.platformCashMinor) {
+          return 'APP余额不足，还差 ${money(amount - o.platformCashMinor)}';
+        }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final party = widget.party;
     final b = booking;
     final pending = b?.status == 'pending';
+    final options = pending ? checkout : null;
+    final coupons = options?.coupons ?? const <TogetherCoupon>[];
     final coins = int.tryParse(coinsInput.text) ?? 0;
-    final amount = b == null
-        ? 0
-        : (b.payableMinor - (coupon?.discountMinor ?? 0) - coins * 10).clamp(
-            0,
-            b.payableMinor,
-          );
+    final staleCoupon = coupon != null && !coupons.contains(coupon);
+    final afterCoupon =
+        (b?.payableMinor ?? 0) - (staleCoupon ? 0 : coupon?.discountMinor ?? 0);
+    final coinLimit = options != null && options.allowCoins
+        ? (afterCoupon ~/ 10).clamp(0, options.coins)
+        : 0;
+    final amount = afterCoupon - (coins <= coinLimit ? coins * 10 : 0);
+    final problem = options != null && !uncertain
+        ? _paymentProblem(options, amount, coins, coinLimit)
+        : null;
     return Scaffold(
       backgroundColor: kingCheckoutBackground,
       appBar: kingAppBar(
@@ -372,18 +437,37 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         foregroundColor: Colors.white,
         leading: KingBackButton(onPressed: () => Navigator.pop(context)),
       ),
-      bottomNavigationBar: pending
-          ? KingCheckoutFooter(
-              amountLabel: '抵扣后应付',
-              amount: money(amount),
-              action: uncertain
-                  ? '核对原付款结果'
-                  : b!.payableMinor == 0
-                  ? '确认免费报名'
-                  : '确认付款',
-              onPressed: busy
-                  ? null
-                  : (uncertain ? () => _checkPayment() : _pay),
+      bottomNavigationBar: options != null
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (problem != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                    child: Text(
+                      problem,
+                      style: const TextStyle(color: Colors.orangeAccent),
+                    ),
+                  ),
+                KingCheckoutFooter(
+                  amountLabel: '抵扣后应付',
+                  amount: coins > coinLimit || staleCoupon
+                      ? '—'
+                      : money(amount),
+                  action: uncertain
+                      ? '核对原付款结果'
+                      : b!.payableMinor == 0
+                      ? '确认免费报名'
+                      : amount == 0
+                      ? '确认抵扣报名'
+                      : '确认付款',
+                  onPressed: busy || problem != null
+                      ? null
+                      : (uncertain
+                            ? () => _checkPayment()
+                            : () => _pay(coins, amount)),
+                ),
+              ],
             )
           : null,
       body: ListView(
@@ -404,7 +488,10 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                 reservationRow('活动', party.theme),
                 reservationRow('活动时间', togetherTimeRange(party)),
                 if (party.scheduleOnly && b == null)
-                  reservationRow('活动标价', party.priceLabel),
+                  reservationRow(
+                    party.personalQuoteLabel == null ? '活动标价' : '本人优惠前金额',
+                    party.personalQuoteLabel ?? party.priceLabel,
+                  ),
                 if (party.weeklyFriday && pending)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -413,14 +500,10 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                       style: TextStyle(color: Colors.white70, height: 1.5),
                     ),
                   ),
-                if (seatChoice case final choice?)
-                  reservationRow(
-                    '位置',
-                    choice.tableRef == null
-                        ? '系统随机分配座位'
-                        : '自选座位 · ${party.tables.firstWhere((t) => t.ref == choice.tableRef).name}',
-                  ),
-                if (_offersSeatChoice && pending && !uncertain)
+                if (_seatLabel != null) reservationRow('位置', _seatLabel!),
+                if (_offersSeatChoice &&
+                    (pending || (b == null && seatChoice != null)) &&
+                    !uncertain)
                   TextButton(
                     onPressed: busy ? null : _changeSeat,
                     child: const Text('重新选择座位'),
@@ -435,8 +518,20 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                     reservationRow('年龄附加费', money(b.ageSurchargeMinor)),
                   if (b.ageSurchargeMinor > 0 ||
                       coupons.isNotEmpty ||
-                      party.allowCoins)
+                      options?.allowCoins == true)
                     reservationRow('优惠前应付', money(b.payableMinor)),
+                  if (pending)
+                    Text(
+                      uncertain
+                          ? '付款结果待确认，请核对原操作，勿更换支付方式重复付款。'
+                          : b.payableMinor == 0
+                          ? '确认后提交免费报名。'
+                          : '待付款，尚未扣款或占位。',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        height: 1.5,
+                      ),
+                    ),
                 ],
               ],
             ),
@@ -471,35 +566,38 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
               child: const Text('取消本次微信付款'),
             ),
           ] else if (pending) ...[
-            if (amount > 0 || uncertain)
-              KingCheckoutPanel(child: _paymentMethod()),
-            if (coupons.isNotEmpty || party.allowCoins)
+            if (options != null &&
+                (coupons.isNotEmpty ||
+                    coupon != null ||
+                    options.allowCoins && b!.payableMinor > 0 ||
+                    coins > 0))
               KingCheckoutPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (coupons.isNotEmpty) _couponPicker(),
-                    if (party.allowCoins)
+                    if (coupons.isNotEmpty || coupon != null)
+                      _couponPicker(coupons),
+                    if (options.allowCoins || coins > 0)
                       TextField(
                         controller: coinsInput,
                         enabled: !busy && !uncertain,
                         onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(9),
+                        ],
+                        decoration: InputDecoration(
                           labelText: '使用金币（10金币抵1元）',
+                          helperText: '可用 ${options.coins} 枚，本单最多 $coinLimit 枚',
+                          helperMaxLines: 2,
                         ),
                       ),
                   ],
                 ),
               ),
-            Text(
-              uncertain
-                  ? '付款结果待确认，请核对原操作，勿更换支付方式重复付款。'
-                  : b!.payableMinor == 0
-                  ? '确认后提交免费报名。'
-                  : '待付款，尚未扣款或占位。',
-              style: const TextStyle(color: Colors.white70, height: 1.5),
-            ),
+            if (options != null && (amount > 0 || uncertain))
+              _paymentMethods(options, amount),
             if (party.rules.trim().isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
@@ -514,27 +612,61 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     );
   }
 
-  Widget _paymentMethod() => DropdownButtonHideUnderline(
-    child: DropdownButton<String>(
-      value: method,
-      isExpanded: true,
-      dropdownColor: kingCheckoutSurface,
-      icon: const Icon(Icons.chevron_right, color: kingCheckoutAccent),
-      onChanged: busy || uncertain ? null : (v) => setState(() => method = v!),
-      items: [
-        if (_wechatAvailable)
-          const DropdownMenuItem(value: 'wechat', child: Text('微信支付')),
-        const DropdownMenuItem(
-          value: 'store_balance',
-          child: Text('本店储值（本金及可用赠送额）'),
+  Widget _paymentMethods(TogetherCheckoutOptions options, int amount) {
+    Widget channel(String value, String name, String note, bool enabled) =>
+        RadioListTile<String>(
+          value: value,
+          enabled: enabled && !busy && !uncertain,
+          activeColor: kingCheckoutAccent,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.trailing,
+          title: Text(name, style: const TextStyle(color: Colors.white)),
+          subtitle: Text(note, style: const TextStyle(color: Colors.white60)),
+        );
+    return KingCheckoutPanel(
+      padding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
+      child: RadioGroup<String>(
+        groupValue: method,
+        onChanged: (value) => setState(() => method = value),
+        child: Column(
+          children: [
+            channel(
+              'store_balance',
+              '本店储值',
+              options.storeEnabled
+                  ? '本金及赠送额本单可用 ${money(options.availableStoreMinor(amount))}'
+                  : '本单暂不可用',
+              options.storeEnabled,
+            ),
+            channel(
+              'platform_cash',
+              'APP余额',
+              options.platformEnabled
+                  ? '可用 ${money(options.platformCashMinor)}'
+                  : '本单暂不可用',
+              options.platformEnabled,
+            ),
+            channel(
+              'wechat',
+              '微信支付',
+              !options.wechatEnabled
+                  ? '本单暂不可用'
+                  : _wechatAvailable
+                  ? '可用'
+                  : '当前设备不可用',
+              options.wechatEnabled && _wechatAvailable,
+            ),
+          ],
         ),
-        const DropdownMenuItem(value: 'platform_cash', child: Text('APP余额')),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
-  Widget _couponPicker() => DropdownButton<String>(
-    value: coupon?.ref ?? '',
+  Widget _couponPicker(List<TogetherCoupon> coupons) => DropdownButton<String>(
+    value: coupon != null && !coupons.contains(coupon)
+        ? null
+        : coupon?.ref ?? '',
+    hint: const Text('原券已变更，请重新选择'),
     isExpanded: true,
     dropdownColor: kingCheckoutSurface,
     onChanged: busy || uncertain

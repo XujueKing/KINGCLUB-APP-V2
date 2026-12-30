@@ -351,6 +351,40 @@ void main() {
     },
   );
 
+  testWidgets('read-only seating refreshes after reviewing the activity', (
+    t,
+  ) async {
+    var reviewed = false;
+    await mount(
+      t,
+      PartyAllocationDetailPage(
+        storeRef: 'store',
+        partyRef: 'party',
+        call: (p) async {
+          expect(p['action'], 'detail');
+          return {
+            ...detail(assigned: reviewed),
+            'party': {'ref': 'party', 'theme': '周末AA邀请', 'canAssign': 0},
+          };
+        },
+        openActivity: (context, ref) async {
+          expect(ref, 'party');
+          reviewed = true;
+        },
+      ),
+    );
+    expect(find.textContaining('可在活动详情中审核'), findsOneWidget);
+    expect(find.byType(RadioListTile<String>), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('确认安排'), findsNothing);
+    expect(find.text('待分座'), findsOneWidget);
+    await t.tap(find.text('查看活动详情'));
+    await t.pumpAndSettle();
+    expect(find.text('待分座'), findsNothing);
+    expect(find.text('V1 · 已入场'), findsOneWidget);
+    expect(find.text('V1'), findsNWidgets(2));
+  });
+
   testWidgets(
     'one detail request, only unadmitted guests selectable, and mutation updates full page without refetch',
     (t) async {

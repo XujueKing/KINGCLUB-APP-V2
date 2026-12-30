@@ -331,6 +331,46 @@ void main() {
       }
     },
   );
+  test('checkout refresh is scoped to the store and recalculates the discounted gift cap', () async {
+    const booking = TogetherBooking(
+      ref: 'booking',
+      partyRef: 'party',
+      status: 'pending',
+      basePriceMinor: 10000,
+      ageSurchargeMinor: 0,
+      payableMinor: 10000,
+    );
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => session,
+      request: (id, p, _) async {
+        expect(id, 'K261004001992');
+        expect(p, {'bookingRef': 'booking'});
+        return {
+          'result': {
+            'bookingRef': 'booking',
+            'storeRef': 'store',
+            'items': [],
+            'coins': '10',
+            'allowCoins': true,
+            'platformCashCents': '100',
+            'storePrincipalCents': '1000',
+            'storeGiftCents': '1500',
+            'giftLimitBps': 2000,
+            'storeEnabled': true,
+            'platformEnabled': true,
+            'wechatEnabled': false,
+          },
+        };
+      },
+    );
+    final page = await repo.checkoutOptions(booking, 'store');
+    expect(page.availableStoreMinor(10000), 2500);
+    expect(page.availableStoreMinor(4999), 1999);
+    await expectLater(
+      repo.checkoutOptions(booking, 'other'),
+      throwsA(anything),
+    );
+  });
   test(
     'booking state and paid count control action without fabricated QR',
     () async {
@@ -342,6 +382,7 @@ void main() {
               'item': {
                 ...row('a'),
                 'myBookingStatus': state,
+                if (state == 'paid') 'myPayableCents': '0',
                 'confirmedCount': 10,
                 'eligibility': {
                   'eligible': true,
@@ -354,6 +395,7 @@ void main() {
         );
         final party = await repo.detail('a');
         expect(party.participantCount, 10);
+        if (state == 'paid') expect(party.personalQuoteLabel, '免费参加');
         expect(
           party.actionLabel,
           state == null
@@ -429,7 +471,7 @@ void main() {
   test(
     'detail maps personal price and rejects changed session or wrong activity',
     () async {
-      for (final mode in ['ok', 'session', 'ref', 'missing']) {
+      for (final mode in ['ok', 'session', 'ref', 'missing', 'amount']) {
         var current = session;
         final repo = SecureTogetherPlayRepository(
           readSession: () async => current,
@@ -446,6 +488,8 @@ void main() {
                     'eligibility': {
                       'eligible': true,
                       'reasons': [],
+                      'basePriceCents': '3000',
+                      'ageSurchargeCents': mode == 'amount' ? '2100' : '2000',
                       'payableCents': '5000',
                     },
                 },
@@ -455,7 +499,10 @@ void main() {
         );
         if (mode == 'ok') {
           final party = await repo.detail('a');
+          expect(party.personalBasePriceMinor, 3000);
+          expect(party.ageSurchargeMinor, 2000);
           expect(party.personalPriceMinor, 5000);
+          expect(party.personalQuoteLabel, '¥50.00');
           expect(party.eligible, true);
         } else {
           await expectLater(repo.detail('a'), throwsA(anything));

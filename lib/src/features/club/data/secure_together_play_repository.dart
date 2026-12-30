@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'together_rule_summary.dart';
@@ -19,6 +20,31 @@ class TogetherCoupon {
   final int discountMinor;
 }
 
+class TogetherCheckoutOptions {
+  const TogetherCheckoutOptions({
+    required this.coupons,
+    required this.coins,
+    required this.platformCashMinor,
+    required this.storePrincipalMinor,
+    required this.storeGiftMinor,
+    required this.giftLimitBps,
+    required this.storeEnabled,
+    required this.platformEnabled,
+    required this.wechatEnabled,
+    required this.allowCoins,
+  });
+
+  final List<TogetherCoupon> coupons;
+  final int coins, platformCashMinor, storePrincipalMinor, storeGiftMinor;
+  final int giftLimitBps;
+  final bool storeEnabled, platformEnabled, wechatEnabled, allowCoins;
+
+  int availableStoreMinor(int amount) => storeEnabled
+      ? storePrincipalMinor +
+            min(storeGiftMinor, amount * giftLimitBps ~/ 10000)
+      : 0;
+}
+
 class TogetherWechatResult {
   const TogetherWechatResult(this.status, this.payment);
   final String status;
@@ -33,7 +59,9 @@ class TogetherBooking {
     required this.basePriceMinor,
     required this.ageSurchargeMinor,
     required this.payableMinor,
+    this.checkout,
   });
+  final TogetherCheckoutOptions? checkout;
   final String ref, partyRef, status;
   final int basePriceMinor, ageSurchargeMinor, payableMinor;
 }
@@ -262,7 +290,7 @@ class SecureTogetherPlayRepository
     if (detail && eligibility is! Map) _invalid();
     bool? eligible;
     List<String> reasons = [];
-    int? personalPrice;
+    int? personalBasePrice, ageSurcharge, personalPrice;
     if (eligibility != null) {
       if (eligibility is! Map ||
           eligibility['eligible'] is! bool ||
@@ -273,6 +301,12 @@ class SecureTogetherPlayRepository
       reasons = (eligibility['reasons'] as List).map(_text).toList();
       if (eligible) {
         personalPrice = _money(eligibility['payableCents']);
+        if (eligibility['basePriceCents'] != null ||
+            eligibility['ageSurchargeCents'] != null) {
+          personalBasePrice = _money(eligibility['basePriceCents']);
+          ageSurcharge = _money(eligibility['ageSurchargeCents']);
+          if (personalBasePrice + ageSurcharge != personalPrice) _invalid();
+        }
         if (reasons.isNotEmpty) _invalid();
       } else if (reasons.isEmpty || eligibility['payableCents'] != null) {
         _invalid();
@@ -409,6 +443,8 @@ class SecureTogetherPlayRepository
       seatGenders: genders,
       eligible: eligible,
       eligibilityReasons: reasons,
+      personalBasePriceMinor: personalBasePrice,
+      ageSurchargeMinor: ageSurcharge,
       personalPriceMinor: personalPrice,
     );
   }
@@ -714,7 +750,7 @@ class SecureTogetherPlayRepository
     }
   }
 
-  Future<List<TogetherCoupon>> coupons(
+  Future<TogetherCheckoutOptions> checkoutOptions(
     TogetherBooking booking,
     String storeRef,
   ) async {
@@ -726,16 +762,35 @@ class SecureTogetherPlayRepository
       session!,
       identity,
     );
-    if (result['bookingRef'] != booking.ref ||
+    return _checkoutOptions(
+      result,
+      booking.ref,
+      storeRef,
+      booking.payableMinor,
+    );
+  }
+
+  TogetherCheckoutOptions _checkoutOptions(
+    dynamic result,
+    String bookingRef,
+    String storeRef,
+    int payable,
+  ) {
+    if (result is! Map ||
+        result['bookingRef'] != bookingRef ||
         result['storeRef'] != storeRef ||
         result['items'] is! List) {
       _invalid();
     }
+    final limit = result['giftLimitBps'];
+    if (limit is! int || limit < 0 || limit > 10000) _invalid();
+    bool flag(String key) =>
+        result[key] is bool ? result[key] as bool : _invalid();
     final items = <TogetherCoupon>[];
     for (final raw in result['items'] as List) {
       if (raw is! Map) _invalid();
       final amount = _money(raw['discountCents']);
-      if (amount <= 0 || amount > booking.payableMinor) _invalid();
+      if (amount <= 0 || amount > payable) _invalid();
       items.add(
         TogetherCoupon(
           ref: _ref(raw['itemRef']),
@@ -745,7 +800,18 @@ class SecureTogetherPlayRepository
       );
     }
     if (items.map((c) => c.ref).toSet().length != items.length) _invalid();
-    return items;
+    return TogetherCheckoutOptions(
+      coupons: List.unmodifiable(items),
+      coins: _money(result['coins']),
+      platformCashMinor: _money(result['platformCashCents']),
+      storePrincipalMinor: _money(result['storePrincipalCents']),
+      storeGiftMinor: _money(result['storeGiftCents']),
+      giftLimitBps: limit,
+      storeEnabled: flag('storeEnabled'),
+      platformEnabled: flag('platformEnabled'),
+      wechatEnabled: flag('wechatEnabled'),
+      allowCoins: flag('allowCoins'),
+    );
   }
 
   Future<TogetherWechatResult> wechatBooking(
@@ -945,6 +1011,7 @@ class SecureTogetherPlayRepository
     String partyRef, {
     required String requestRef,
     TogetherSeatChoice? seatChoice,
+    String? storeRef,
   }) async {
     _ref(partyRef);
     _ref(requestRef);
@@ -955,6 +1022,7 @@ class SecureTogetherPlayRepository
       {
         'partyRef': partyRef,
         'requestRef': requestRef,
+        if (storeRef != null) 'checkoutPage': true,
         if (seatChoice != null) 'seatChoice': seatChoice.toJson(),
       },
       session!,
@@ -978,8 +1046,12 @@ class SecureTogetherPlayRepository
     final surcharge = _money(quote['ageSurchargeCents']);
     final payable = _money(quote['payableCents']);
     if (base + surcharge != payable) _invalid();
+    final ref = _ref(result['bookingRef']);
     return TogetherBooking(
-      ref: _ref(result['bookingRef']),
+      ref: ref,
+      checkout: storeRef != null && status == 'pending'
+          ? _checkoutOptions(result['checkout'], ref, storeRef, payable)
+          : null,
       partyRef: partyRef,
       status: status as String,
       basePriceMinor: base,

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../data/party_allocation.dart';
 import '../data/reservation_products.dart';
 import 'reservation_components.dart';
+import 'together_activity_page.dart';
 
 class PartyAllocationPage extends StatefulWidget {
   const PartyAllocationPage({
@@ -37,7 +38,9 @@ class _AllocationListState extends State<PartyAllocationPage> {
         if (s.hasError) {
           return Center(
             child: TextButton(
-              onPressed: () => setState(() => _future = _load()),
+              onPressed: () => setState(() {
+                _future = _load();
+              }),
               child: Text(reservationText(c, '重试|Retry|重試|ลองอีกครั้ง')),
             ),
           );
@@ -82,7 +85,7 @@ class _AllocationListState extends State<PartyAllocationPage> {
                       ),
                       const SizedBox(height: 16),
                       reservationButton(
-                        reservationText(c, '安排位置|Assign seats|安排位置|จัดที่นั่ง'),
+                        reservationText(c, '查看分座|View seating|查看分座|ดูที่นั่ง'),
                         () => Navigator.of(c).push(
                           MaterialPageRoute<void>(
                             builder: (_) => PartyAllocationDetailPage(
@@ -133,9 +136,11 @@ class PartyAllocationDetailPage extends StatefulWidget {
     required this.storeRef,
     required this.partyRef,
     this.call = callPartyAllocation,
+    this.openActivity = openInvitedTogetherActivity,
   });
   final String storeRef, partyRef;
   final PartyAllocationCall call;
+  final Future<void> Function(BuildContext, String) openActivity;
   @override
   State<PartyAllocationDetailPage> createState() => _AllocationDetailState();
 }
@@ -151,6 +156,30 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
   final Map<String, String> _requests = {};
   String? _table, _error;
   bool _busy = false;
+
+  void _reload() {
+    setState(() {
+      _future = _load();
+    });
+  }
+
+  Future<void> _openActivity() async {
+    await widget.openActivity(context, widget.partyRef);
+    if (mounted) _reload();
+  }
+
+  String _tableOccupancy(BuildContext c, Map<String, dynamic> table) =>
+      '${table['assignedCount']} / ${table['capacity']} ${reservationText(c, '人|guests|人|คน')}';
+
+  String _guestSeat(BuildContext c, Map<String, dynamic> member) {
+    final table =
+        member['tableName'] ??
+        reservationText(c, '待分座|Unassigned|待分座|ยังไม่จัดที่นั่ง');
+    return reservationFlag(member['admitted'])
+        ? '$table · ${reservationText(c, '已入场|Admitted|已入場|เข้างานแล้ว')}'
+        : '$table';
+  }
+
   Future<void> _assign() async {
     if (_busy || _table == null || _selected.isEmpty) return;
     final bookings = _selected.toList()..sort();
@@ -201,16 +230,24 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
           party = data?['party'] as Map?,
           tables = reservationRows(data?['tables']),
           members = reservationRows(data?['members']);
-      final enabled =
-          data != null && reservationFlag(party?['canAssign']) && !_busy;
+      final canAssign = reservationFlag(party?['canAssign']);
+      final enabled = canAssign && !_busy;
       return reservationScaffold(
         c,
         title: reservationText(
           c,
           '活动分座|Activity seating|活動分座|จัดที่นั่งกิจกรรม',
         ),
-        bottom: data == null
+        bottom: data == null || s.hasError
             ? null
+            : !canAssign
+            ? reservationButton(
+                reservationText(
+                  c,
+                  '查看活动详情|Activity details|查看活動詳情|ดูรายละเอียดกิจกรรม',
+                ),
+                _openActivity,
+              )
             : reservationButton(
                 _busy
                     ? reservationText(c, '正在确认…|Confirming…|正在確認…|กำลังยืนยัน…')
@@ -225,7 +262,7 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
         body: s.hasError
             ? Center(
                 child: TextButton(
-                  onPressed: () => setState(() => _future = _load()),
+                  onPressed: _reload,
                   child: Text(reservationText(c, '重试|Retry|重試|ลองอีกครั้ง')),
                 ),
               )
@@ -242,7 +279,9 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                   Text(
                     reservationText(
                       c,
-                      '选择已付款顾客，再选择预留位置。已核销的顾客不能调桌。|Select paid guests and a reserved table. Admitted guests cannot move.|選擇已付款顧客，再選擇預留位置。已核銷的顧客不能調桌。|เลือกแขกที่ชำระแล้วและโต๊ะที่จองไว้ แขกที่เข้างานแล้วย้ายไม่ได้',
+                      canAssign
+                          ? '选择已付款顾客，再选择预留位置。已核销的顾客不能调桌。|Select paid guests and a reserved table. Admitted guests cannot move.|選擇已付款顧客，再選擇預留位置。已核銷的顧客不能調桌。|เลือกแขกที่ชำระแล้วและโต๊ะที่จองไว้ แขกที่เข้างานแล้วย้ายไม่ได้'
+                          : '本场不支持手动分座。如有调座申请，可在活动详情中审核。已核销的顾客不能调桌。|Manual seating is unavailable. Review seat changes in activity details. Admitted guests cannot move.|本場不支援手動分座。如有調座申請，可在活動詳情中審核。已核銷的顧客不能調桌。|กิจกรรมนี้ไม่รองรับการจัดที่นั่งเอง ตรวจสอบคำขอย้ายที่นั่งในรายละเอียดกิจกรรม แขกที่เข้างานแล้วย้ายไม่ได้',
                     ),
                     style: const TextStyle(color: Colors.white60, height: 1.5),
                   ),
@@ -256,15 +295,20 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                       child: Column(
                         children: [
                           for (final t in tables)
-                            RadioListTile<String>(
-                              value: '${t['ref']}',
-                              enabled: enabled && reservationFlag(t['active']),
-                              activeColor: const Color(0xffcebea4),
-                              title: Text('${t['name']}'),
-                              subtitle: Text(
-                                '${t['assignedCount']} / ${t['capacity']} ${reservationText(c, '人|guests|人|คน')}',
+                            if (!canAssign)
+                              reservationRow(
+                                '${t['name']}',
+                                _tableOccupancy(c, t),
+                              )
+                            else
+                              RadioListTile<String>(
+                                value: '${t['ref']}',
+                                enabled:
+                                    enabled && reservationFlag(t['active']),
+                                activeColor: const Color(0xffcebea4),
+                                title: Text('${t['name']}'),
+                                subtitle: Text(_tableOccupancy(c, t)),
                               ),
-                            ),
                         ],
                       ),
                     ),
@@ -281,27 +325,28 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                     Column(
                       children: [
                         for (final m in members)
-                          CheckboxListTile(
-                            key: ValueKey('guest-${m['bookingRef']}'),
-                            value: _selected.contains(m['bookingRef']),
-                            activeColor: const Color(0xffcebea4),
-                            onChanged:
-                                enabled && !reservationFlag(m['admitted'])
-                                ? (checked) => setState(() {
-                                    if (checked == true &&
-                                        _selected.length < 100) {
-                                      _selected.add('${m['bookingRef']}');
-                                    }
-                                    if (checked != true) {
-                                      _selected.remove(m['bookingRef']);
-                                    }
-                                  })
-                                : null,
-                            title: Text('${m['nickname']}'),
-                            subtitle: Text(
-                              '${m['tableName'] ?? reservationText(c, '待分座|Unassigned|待分座|ยังไม่จัดที่นั่ง')}${reservationFlag(m['admitted']) ? ' · ${reservationText(c, '已入场|Admitted|已入場|เข้างานแล้ว')}' : ''}',
+                          if (!canAssign)
+                            reservationRow('${m['nickname']}', _guestSeat(c, m))
+                          else
+                            CheckboxListTile(
+                              key: ValueKey('guest-${m['bookingRef']}'),
+                              value: _selected.contains(m['bookingRef']),
+                              activeColor: const Color(0xffcebea4),
+                              onChanged:
+                                  enabled && !reservationFlag(m['admitted'])
+                                  ? (checked) => setState(() {
+                                      if (checked == true &&
+                                          _selected.length < 100) {
+                                        _selected.add('${m['bookingRef']}');
+                                      }
+                                      if (checked != true) {
+                                        _selected.remove(m['bookingRef']);
+                                      }
+                                    })
+                                  : null,
+                              title: Text('${m['nickname']}'),
+                              subtitle: Text(_guestSeat(c, m)),
                             ),
-                          ),
                       ],
                     ),
                   ),

@@ -3,10 +3,131 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/features/club/data/secure_together_play_repository.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/presentation/together_booking_page.dart';
+import 'package:kingclub/src/features/club/presentation/together_seat_cards.dart';
 
 import 'together_play_test.dart' show fixture;
 
+Map<String, dynamic> checkoutFixture(String bookingRef) => {
+  'bookingRef': bookingRef,
+  'storeRef': 'fixture-store',
+  'items': [],
+  'coins': '50',
+  'platformCashCents': '6000',
+  'storePrincipalCents': '20000',
+  'storeGiftCents': '2000',
+  'giftLimitBps': 2000,
+  'storeEnabled': true,
+  'platformEnabled': true,
+  'wechatEnabled': true,
+  'allowCoins': false,
+};
+
 void main() {
+  testWidgets(
+    'coupon, coins and enabled channels use the order balance limits',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final party = fixture();
+      final payments = <Map>[];
+      final repo = SecureTogetherPlayRepository(
+        readSession: () async => {
+          'account': {'userAccount': 'member'},
+          'sessionId': 's',
+          'apiKeyId': 'k',
+          'apiKey': 'secret',
+        },
+        request: (id, params, _) async {
+          if (id == 'K261004001991') {
+            payments.add(params);
+            throw StateError('response lost');
+          }
+          expect(id, 'K261004001988');
+          return {
+            'result': {
+              'bookingRef': 'booking',
+              'partyRef': party.ref,
+              'status': 'pending',
+              'quote': {
+                'currency': 'CNY',
+                'basePriceCents': '1000',
+                'ageSurchargeCents': '0',
+                'payableCents': '1000',
+              },
+              'checkout': {
+                ...checkoutFixture('booking'),
+                'allowCoins': true,
+                'coins': '80',
+                'storePrincipalCents': '500',
+                'platformCashCents': '300',
+                'wechatEnabled': false,
+                'items': [
+                  {'itemRef': 'voucher', 'name': '聚会券', 'discountCents': '500'},
+                ],
+              },
+            },
+          };
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TogetherBookingPage(party: party, repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('本店储值不足，还差 ¥3.00'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      await tester.dragUntilVisible(
+        find.text('APP余额'),
+        find.byType(ListView).first,
+        const Offset(0, -185),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('本单可用 ¥7.00'), findsOneWidget);
+      expect(find.text('本单暂不可用'), findsOneWidget);
+      await tester.tap(find.text('APP余额'));
+      await tester.pumpAndSettle();
+      expect(find.text('APP余额不足，还差 ¥7.00'), findsOneWidget);
+      await tester.dragUntilVisible(
+        find.text('不使用商家券'),
+        find.byType(ListView).first,
+        const Offset(0, 180),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('不使用商家券'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聚会券 · 抵¥5.00').last);
+      await tester.pumpAndSettle();
+      expect(find.text('APP余额不足，还差 ¥2.00'), findsOneWidget);
+      expect(find.text('可用 80 枚，本单最多 50 枚'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '81');
+      await tester.pump();
+      expect(find.text('金币余额不足，可用 80 枚'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '51');
+      await tester.pump();
+      expect(find.text('本单最多可用 50 枚金币'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextField), '50');
+      await tester.pumpAndSettle();
+      expect(find.byType(RadioListTile<String>), findsNothing);
+      await tester.tap(find.text('确认抵扣报名'));
+      await tester.pumpAndSettle();
+      expect(payments.single['method'], 'free');
+      expect(payments.single['coins'], '50');
+      expect(payments.single['coupon']['itemRef'], 'voucher');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('only regular AA prompts for a seat before preparing an order', (
     tester,
   ) async {
@@ -28,20 +149,55 @@ void main() {
         'apiKey': 'secret',
       },
       request: (id, params, _) async {
-        if (id == 'K261004001992') {
+        if (id == 'K261004001986') {
           return {
             'result': {
-              'bookingRef': 'order',
-              'storeRef': 'fixture-store',
-              'items': [],
+              'item': {
+                'ref': params['partyRef'],
+                'theme': '活动',
+                'storeRef': 'fixture-store',
+                'cityCode': '430200',
+                'storeName': '门店',
+                'description': '说明',
+                'place': '地点',
+                'startsAt': '2030-01-01T12:00:00.000Z',
+                'endsAt': '2030-01-01T16:00:00.000Z',
+                'backgroundUrl': 'https://example.test/a',
+                'posterUrl': 'https://example.test/a',
+                'capacity': 2,
+                'confirmedCount': 0,
+                'feeMode': 'aa',
+                'priceCents': '9900',
+                'myGender': 1,
+                'myBookingStatus': 'pending',
+                'myBookingRef': 'order',
+                'eligibility': {
+                  'eligible': true,
+                  'reasons': [],
+                  'payableCents': '9900',
+                },
+                'tables': [
+                  {
+                    'ref': 'new-table',
+                    'name': '新卡座',
+                    'capacity': 2,
+                    'maleSeats': 1,
+                    'femaleSeats': 1,
+                    'participants': [],
+                  },
+                ],
+              },
             },
           };
         }
         expect(id, 'K261004001988');
+        expect(params['checkoutPage'], isTrue);
         orders.add(Map.from(params));
+        if (orders.length == 3) throw StateError('response lost');
         return {
           'result': {
             'bookingRef': 'order',
+            'checkout': checkoutFixture('order'),
             'partyRef': params['partyRef'],
             'status': 'pending',
             'quote': {
@@ -73,6 +229,25 @@ void main() {
         await tester.pumpAndSettle();
         expect(orders.last['seatChoice'], {'mode': 'random'});
         expect(find.text('重新选择座位'), findsOneWidget);
+        await tester.tap(find.text('重新选择座位'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('自己选座'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(TogetherMemberAvatar).first);
+        await tester.pump();
+        await tester.tap(find.text('确认选座，继续报名'));
+        await tester.pumpAndSettle();
+        expect(orders.last['seatChoice'], {
+          'mode': 'selected',
+          'tableRef': 'new-table',
+          'seatIndex': 0,
+        });
+        expect(find.text('自选座位 · 新卡座 · 1 号'), findsOneWidget);
+        expect(find.text('确认付款'), findsNothing);
+        await tester.tap(find.textContaining('重试'));
+        await tester.pumpAndSettle();
+        expect(orders[3], orders[2]);
+        expect(find.text('确认付款'), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox());
     }
@@ -92,23 +267,22 @@ void main() {
           'apiKey': 'secret',
         },
         request: (id, params, _) async {
-          if (id == 'K261004001992') {
-            return {
-              'result': {
-                'bookingRef': params['bookingRef'],
-                'storeRef': party.storeRef,
-                'items': [
-                  {'itemRef': 'coupon', 'name': '门店券', 'discountCents': '500'},
-                ],
-              },
-            };
-          }
           if (id == 'K261004001988') {
             return {
               'result': {
                 'bookingRef': 'booking',
                 'partyRef': party.ref,
                 'status': 'pending',
+                'checkout': {
+                  ...checkoutFixture('booking'),
+                  'items': [
+                    {
+                      'itemRef': 'coupon',
+                      'name': '门店券',
+                      'discountCents': '500',
+                    },
+                  ],
+                },
                 'quote': {
                   'currency': 'CNY',
                   'basePriceCents': '1000',
@@ -177,6 +351,14 @@ void main() {
       expect(find.text('核对原付款结果'), findsOneWidget);
       expect(
         tester
+            .widgetList<RadioListTile<String>>(
+              find.byType(RadioListTile<String>),
+            )
+            .every((tile) => tile.enabled == false),
+        isTrue,
+      );
+      expect(
+        tester
             .widgetList<DropdownButton<String>>(
               find.byType(DropdownButton<String>),
             )
@@ -211,15 +393,6 @@ void main() {
           'apiKey': 'test-only',
         },
         request: (id, params, _) async {
-          if (id == 'K261004001992') {
-            return {
-              'result': {
-                'bookingRef': params['bookingRef'],
-                'storeRef': party.storeRef,
-                'items': [],
-              },
-            };
-          }
           expect(id, 'K261004001988');
           expect(params['partyRef'], party.ref);
           requests.add(params['requestRef'] as String);
@@ -227,6 +400,7 @@ void main() {
           return {
             'result': {
               'bookingRef': 'test-booking',
+              'checkout': checkoutFixture('test-booking'),
               'partyRef': party.ref,
               'status': 'pending',
               'quote': {

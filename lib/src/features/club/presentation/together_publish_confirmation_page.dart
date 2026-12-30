@@ -266,7 +266,11 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                           context,
                           '实付 1 至 9 人且符合取消条件时，开场前可在「周五排期」取消。未操作则照常开场。|With 1–9 paid guests, eligible sessions may be cancelled in Friday schedule before the start. Otherwise they run as scheduled.|實付 1 至 9 人且符合取消條件時，開場前可在「週五排期」取消。未操作則照常開場。|เมื่อมีผู้ชำระแล้ว 1–9 คนและเข้าเงื่อนไข สามารถยกเลิกในตารางวันศุกร์ก่อนเริ่มได้ หากไม่ดำเนินการจะจัดตามกำหนด',
                         )
-                      : '活动至少提前48小时取消；发起人取消按整场总费用承担20%违约金。',
+                      : draft.backedPublication
+                      ? draft.contractRef == null
+                            ? '普通取消需至少提前48小时。商家取消须全额退还参加者实付，并另补偿实付的10%。'
+                            : '普通取消需至少提前48小时。请按签约桌台和活动时段履约。'
+                      : '普通取消需至少提前48小时。发起人取消按整场总费用承担20%违约金。',
                   style: const TextStyle(color: legacyGold, height: 1.6),
                 ),
                 CheckboxListTile(
