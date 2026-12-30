@@ -417,13 +417,14 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Friday order automatically reveals the table at noon', (
+  testWidgets('Friday preview reveals the table at Thursday noon in Beijing', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(402, 874));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final semantics = tester.ensureSemantics();
     final release = fridayInvitationReviewRelease(1);
+    expect(release, DateTime.utc(2026, 12, 10, 4));
     var now = release.subtract(const Duration(seconds: 2));
     await tester.pumpWidget(
       MaterialApp(
@@ -610,6 +611,9 @@ void main() {
       final waiting = find.widgetWithText(FilledButton, '待定桌');
       expect(tester.widget<FilledButton>(waiting).onPressed, isNull);
       expect(find.text('门店确认桌台后开放预定'), findsOneWidget);
+      expect(find.textContaining('之后报名自动补位'), findsOneWidget);
+      expect(find.textContaining('未操作则照常开场'), findsOneWidget);
+      expect(find.textContaining('退还实付金额和抵扣权益'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('together-kicker-published-next')),
         findsOneWidget,

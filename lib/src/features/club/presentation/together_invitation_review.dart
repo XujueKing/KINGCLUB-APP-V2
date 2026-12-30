@@ -193,7 +193,7 @@ class _TogetherInvitationReviewState extends State<TogetherInvitationReview> {
           ),
           const SizedBox(height: 8),
           const Text(
-            '周四集中随机配桌 · 每桌 5 男 5 女\n周五 12:00 在我的订单公布个人卡座',
+            '周四中午 12:00（北京时间）统一配桌，之后报名自动补位。',
             style: TextStyle(color: Colors.white70, height: 1.5),
           ),
           const SizedBox(height: 16),
@@ -387,7 +387,7 @@ class _FridayInvitationReviewOrderPageState
             _ReviewMyTable(week: widget.week)
           else
             const Text(
-              '周五 12:00 公布你的卡座、同桌头像和入场二维码。',
+              '待配桌，安排完成后可在这里查看卡座。',
               style: TextStyle(color: Colors.white70),
             ),
         ],

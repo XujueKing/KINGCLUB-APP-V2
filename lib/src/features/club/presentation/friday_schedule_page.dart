@@ -1,0 +1,493 @@
+import 'package:flutter/material.dart';
+
+import '../../auth/domain/auth_repository.dart';
+import '../data/party_allocation.dart';
+import '../data/reservation_products.dart';
+import 'reservation_components.dart';
+
+typedef _Row = Map<String, dynamic>;
+
+Map<String, _Row> _tables(_Row result) => {
+  for (final t in reservationRows(result['tables'])) t['ref'] as String: t,
+};
+
+String _venueTime(_Row slot) {
+  String local(String key) =>
+      DateTime.parse(slot[key] as String)
+          .toUtc()
+          .add(const Duration(hours: 8))
+          .toIso8601String()
+          .replaceFirst('T', ' ');
+  return '${local('startsAt').substring(0, 16)} – ${local('endsAt').substring(5, 16)}';
+}
+
+String _message(BuildContext c, Object error) => error is AuthFailure
+    ? error.message
+    : reservationText(
+        c,
+        '未取得最新排期，请重试|Could not load schedule. Retry.|未取得最新排期，請重試|โหลดตารางไม่ได้ โปรดลองอีกครั้ง',
+      );
+
+class FridaySchedulePage extends StatefulWidget {
+  const FridaySchedulePage({
+    super.key,
+    required this.storeRef,
+    required this.storeName,
+    this.call = callPartyAllocation,
+  });
+
+  final String storeRef, storeName;
+  final PartyAllocationCall call;
+
+  @override
+  State<FridaySchedulePage> createState() => _FridayScheduleState();
+}
+
+class _FridayScheduleState extends State<FridaySchedulePage> {
+  _Row? data;
+  Object? error;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _request();
+  }
+
+  Future<void> _request({String action = 'friday', String? partyRef}) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await widget.call({
+        'storeRef': widget.storeRef,
+        'action': action,
+        'partyRef': ?partyRef,
+      });
+      if (mounted) setState(() => data = result);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          data = null;
+          error = e;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _cancel(_Row slot) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          reservationText(
+            c,
+            '确认取消本场？|Cancel this session?|確認取消本場？|ยืนยันยกเลิกรอบนี้หรือไม่',
+          ),
+        ),
+        content: Text(
+          '${widget.storeName} · ${slot['theme']}\n${_venueTime(slot)}\n\n'
+          '${reservationText(c, '取消后将按原支付方式退款，并退回已用抵扣。实际到账以退款结果为准。|Payments will be refunded to the original method and deductions restored. Check the refund status for completion.|取消後將按原支付方式退款，並退回已用抵扣。實際到帳以退款結果為準。|ระบบจะคืนเงินผ่านช่องทางเดิมและคืนสิทธิ์ที่ใช้ โปรดตรวจสอบสถานะการคืนเงิน')}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(reservationText(c, '保留场次|Keep session|保留場次|จัดงานต่อ')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: Text(
+              reservationText(
+                c,
+                '确认取消并退款|Cancel and refund|確認取消並退款|ยกเลิกและคืนเงิน',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (approved == true && mounted) {
+      await _request(
+        action: 'cancelFriday',
+        partyRef: slot['partyRef'] as String,
+      );
+    }
+  }
+
+  Future<void> _choose(_Row slot) async {
+    final result = await Navigator.of(context).push<_Row>(
+      MaterialPageRoute(
+        builder: (_) => _FridayTables(
+          storeRef: widget.storeRef,
+          slot: slot,
+          initial: data!,
+          call: widget.call,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      data = result;
+      error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final slots = reservationRows(data?['slots']);
+    final tables = data == null ? const <String, _Row>{} : _tables(data!);
+    return reservationScaffold(
+      c,
+      title: reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
+      actions: [
+        IconButton(
+          tooltip: reservationText(c, '刷新|Refresh|重新整理|รีเฟรช'),
+          icon: const Icon(Icons.refresh),
+          onPressed: busy ? null : _request,
+        ),
+      ],
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            widget.storeName,
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            reservationText(
+              c,
+              '北京时间周四 12:00 统一配桌，之后报名自动补位。|Tables are assigned Thursday at 12:00 Beijing time. Later bookings fill open seats automatically.|北京時間週四 12:00 統一配桌，之後報名自動補位。|จัดโต๊ะวันพฤหัสบดี 12:00 น. เวลาปักกิ่ง การจองภายหลังจะเติมที่ว่างอัตโนมัติ',
+            ),
+            style: const TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          if (busy && data == null)
+            const Center(child: CircularProgressIndicator()),
+          if (error != null) ...[
+            Text(
+              _message(c, error!),
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+            const SizedBox(height: 12),
+            reservationButton(
+              reservationText(c, '刷新排期|Refresh schedule|重新整理排期|รีเฟรชตาราง'),
+              _request,
+            ),
+          ],
+          if (data != null && slots.isEmpty)
+            reservationPanel(
+              Text(
+                reservationText(
+                  c,
+                  '本店暂无周五排期|No Friday sessions at this store|本店暫無週五排期|ยังไม่มีกิจกรรมวันศุกร์ที่ร้านนี้',
+                ),
+              ),
+            ),
+          for (final slot in slots)
+            if (slot['cancelStatus'] == null) _session(c, slot, tables),
+          if (slots.any((s) => s['cancelStatus'] != null)) ...[
+            Text(
+              reservationText(
+                c,
+                '取消记录|Cancelled sessions|取消記錄|ประวัติการยกเลิก',
+              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            for (final slot in slots)
+              if (slot['cancelStatus'] != null) _session(c, slot, tables),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _session(BuildContext c, _Row slot, Map<String, _Row> tables) {
+    final names = (slot['tableRefs'] as List)
+        .map((ref) => tables[ref]?['name'])
+        .whereType<String>();
+    final unavailable = reservationFlag(slot['bookingUnavailable']);
+    final confirmed = reservationFlag(slot['confirmed']);
+    final cancelStatus = slot['cancelStatus'];
+    return reservationPanel(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _venueTime(slot),
+            style: const TextStyle(
+              fontSize: 15,
+              color: reservationGold,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            slot['theme'] as String,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          if (cancelStatus == null) ...[
+            reservationRow(
+              reservationText(c, '已付款|Paid|已付款|ชำระแล้ว'),
+              '${slot['paidCount']} / ${slot['capacity']}',
+            ),
+            reservationRow(
+              reservationText(c, '付款中|Paying|付款中|กำลังชำระ'),
+              '${slot['payingCount']}',
+            ),
+            reservationRow(
+              reservationText(c, '预选桌台|Tables|預選桌台|โต๊ะที่เลือก'),
+              names.isEmpty ? '—' : names.join(' · '),
+            ),
+          ],
+          if (cancelStatus != null)
+            Text(
+              reservationText(
+                c,
+                cancelStatus == 'refunded'
+                    ? '已取消 · 退款及抵扣退回完成|Cancelled · Refunds and deductions restored|已取消 · 退款及抵扣退回完成|ยกเลิกแล้ว · คืนเงินและสิทธิ์เรียบร้อย'
+                    : '已取消 · 退款处理中|Cancelled · Refunds in progress|已取消 · 退款處理中|ยกเลิกแล้ว · กำลังคืนเงิน',
+              ),
+              style: const TextStyle(color: reservationGold),
+            )
+          else ...[
+            if (unavailable)
+              Text(
+                reservationText(
+                  c,
+                  '桌台待定，暂不可预定|Table availability pending. Booking paused.|桌台待定，暫不可預訂|รอยืนยันโต๊ะ ยังไม่เปิดจอง',
+                ),
+                style: const TextStyle(color: Colors.orangeAccent),
+              ),
+            if (reservationFlag(slot['canConfigure'])) ...[
+              const SizedBox(height: 12),
+              reservationButton(
+                reservationText(c, '选择桌台|Choose tables|選擇桌台|เลือกโต๊ะ'),
+                busy ? null : () => _choose(slot),
+                outline: true,
+              ),
+            ],
+            if (confirmed) ...[
+              const SizedBox(height: 12),
+              Text(
+                reservationText(
+                  c,
+                  '已确认开场|Session confirmed|已確認開場|ยืนยันจัดงานแล้ว',
+                ),
+                style: const TextStyle(color: reservationGold),
+              ),
+            ] else if (reservationFlag(slot['canConfirm'])) ...[
+              const SizedBox(height: 12),
+              Text(
+                reservationText(
+                  c,
+                  '已付款不足 10 人，可确认开场。不操作也照常开场。|Fewer than 10 paid. Confirmation is optional. The session will still go ahead.|已付款不足 10 人，可確認開場。不操作也照常開場。|ชำระแล้วไม่ถึง 10 คน จะยืนยันหรือไม่ก็จัดงานตามปกติ',
+                ),
+                style: const TextStyle(color: Colors.white70, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              reservationButton(
+                reservationText(c, '确认开场|Confirm session|確認開場|ยืนยันจัดงาน'),
+                busy
+                    ? null
+                    : () => _request(
+                        action: 'confirmFriday',
+                        partyRef: slot['partyRef'] as String,
+                      ),
+              ),
+            ],
+            if (reservationFlag(slot['canCancel']))
+              Center(
+                child: TextButton(
+                  onPressed: busy ? null : () => _cancel(slot),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                  ),
+                  child: Text(
+                    reservationText(c, '取消本场|Cancel session|取消本場|ยกเลิกรอบนี้'),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FridayTables extends StatefulWidget {
+  const _FridayTables({
+    required this.storeRef,
+    required this.slot,
+    required this.initial,
+    required this.call,
+  });
+  final String storeRef;
+  final _Row slot, initial;
+  final PartyAllocationCall call;
+
+  @override
+  State<_FridayTables> createState() => _FridayTablesState();
+}
+
+class _FridayTablesState extends State<_FridayTables> {
+  late final tables = _tables(widget.initial);
+  late final unavailable = Set<String>.from(
+    widget.slot['unavailableTableRefs'],
+  );
+  late final selected = Set<String>.from(widget.slot['tableRefs'])
+    ..retainAll(tables.keys)
+    ..removeAll(unavailable);
+  late bool more = reservationFlag(widget.initial['hasMoreTables']);
+  int page = 0;
+  bool busy = false;
+  Object? error;
+
+  Future<void> _request({required bool save}) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await widget.call({
+        'storeRef': widget.storeRef,
+        'action': save ? 'configureFriday' : 'friday',
+        if (save) ...{
+          'partyRef': widget.slot['partyRef'],
+          'tableRefs': selected.toList(),
+        } else
+          'tablePage': page + 1,
+      });
+      if (!mounted) return;
+      if (save) {
+        Navigator.pop(context, result);
+        return;
+      }
+      final slot = reservationRows(result['slots']).firstWhere(
+        (s) => s['partyRef'] == widget.slot['partyRef'],
+        orElse: () => const {},
+      );
+      if (!reservationFlag(slot['canConfigure'])) {
+        Navigator.pop(context, result);
+        return;
+      }
+      setState(() {
+        tables.addAll(_tables(result));
+        unavailable.addAll(List<String>.from(slot['unavailableTableRefs']));
+        selected.removeAll(unavailable);
+        more = reservationFlag(result['hasMoreTables']);
+        page++;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final rows = tables.values.toList();
+    final seats = selected.fold<int>(
+      0,
+      (n, ref) => n + (tables[ref]!['capacity'] as int),
+    );
+    final capacity = widget.slot['capacity'] as int;
+    return reservationScaffold(
+      c,
+      title: reservationText(c, '选择桌台|Choose tables|選擇桌台|เลือกโต๊ะ'),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              _venueTime(widget.slot),
+              style: const TextStyle(color: reservationGold),
+            ),
+          ),
+          Expanded(
+            child: rows.isEmpty
+                ? Center(
+                    child: Text(
+                      reservationText(
+                        c,
+                        '本店暂无可选桌台|No tables available|本店暫無可選桌台|ไม่มีโต๊ะให้เลือก',
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: rows.length + (more ? 1 : 0),
+                    itemBuilder: (c, index) {
+                      if (index == rows.length) {
+                        return TextButton(
+                          onPressed: busy ? null : () => _request(save: false),
+                          child: Text(
+                            reservationText(
+                              c,
+                              '加载更多桌台|More tables|載入更多桌台|โหลดโต๊ะเพิ่ม',
+                            ),
+                          ),
+                        );
+                      }
+                      final row = rows[index], ref = row['ref'] as String;
+                      final taken = unavailable.contains(ref);
+                      final checked = selected.contains(ref);
+                      return CheckboxListTile(
+                        key: ValueKey('friday-table-$ref'),
+                        value: checked,
+                        activeColor: reservationGold,
+                        checkColor: Colors.black,
+                        title: Text(row['name'] as String),
+                        subtitle: Text(
+                          taken
+                              ? reservationText(
+                                  c,
+                                  '该时段已占用|In use for this session|該時段已佔用|ไม่ว่างในช่วงนี้',
+                                )
+                              : '${row['capacity']} ${reservationText(c, '座|seats|席|ที่นั่ง')}',
+                        ),
+                        onChanged:
+                            busy || taken || (!checked && selected.length >= 30)
+                            ? null
+                            : (v) => setState(() {
+                                v == true
+                                    ? selected.add(ref)
+                                    : selected.remove(ref);
+                                error = null;
+                              }),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (error != null)
+            Text(
+              _message(c, error!),
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          Text(
+            '${selected.length}/30 ${reservationText(c, '桌|tables|桌|โต๊ะ')}  ·  $seats/$capacity ${reservationText(c, '座|seats|席|ที่นั่ง')}',
+          ),
+          const SizedBox(height: 12),
+          reservationButton(
+            reservationText(c, '保存桌台|Save tables|儲存桌台|บันทึกโต๊ะ'),
+            busy || selected.isEmpty || seats < capacity
+                ? null
+                : () => _request(save: true),
+          ),
+        ],
+      ),
+    );
+  }
+}

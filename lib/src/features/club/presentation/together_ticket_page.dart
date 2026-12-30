@@ -9,6 +9,7 @@ import 'legacy_club_components.dart';
 import 'together_date_picker.dart';
 import 'together_play_page.dart';
 import 'together_removal_page.dart';
+import 'together_seat_cards.dart';
 
 /// Old ticket.wxml geometry, populated only by the selected member ticket.
 class TogetherTicketPage extends StatefulWidget {
@@ -186,7 +187,11 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
               !_checking
           ? _refresh
           : null,
-      participants: columns == 0
+      participants: party.weeklyFriday
+          ? party.hasAssignedTable && party.tables.isNotEmpty
+                ? TogetherSeatCards(party: party)
+                : null
+          : columns == 0
           ? null
           : FittedBox(
               fit: BoxFit.scaleDown,

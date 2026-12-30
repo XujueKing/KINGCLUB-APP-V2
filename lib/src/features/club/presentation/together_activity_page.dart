@@ -17,6 +17,7 @@ import 'together_activity_content.dart';
 import 'together_activity_sharing.dart' as activity_sharing;
 import 'together_booking_page.dart';
 import 'together_invitation_review.dart';
+import 'together_seat_cards.dart';
 import 'together_seat_picker.dart';
 import 'together_ticket_page.dart';
 import '../data/secure_together_play_repository.dart';
@@ -700,7 +701,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
               ),
               const SizedBox(height: 10),
               const Text(
-                '预定成功后，可在「我的订单」查看入场券和座位安排。',
+                '$fridaySeatingRules\n配桌后可在「我的订单」查看卡座。',
                 style: TextStyle(color: Colors.white70, height: 1.6),
               ),
               const SizedBox(height: 20),
@@ -1068,8 +1069,21 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                               ],
                               if (!_invitationReview &&
+                                  _weekly &&
+                                  _party.hasAdmissionTicket) ...[
+                                const SizedBox(height: 16),
+                                if (_party.hasAssignedTable &&
+                                    _party.tables.isNotEmpty)
+                                  TogetherSeatCards(party: _party)
+                                else
+                                  Text(
+                                    '我的卡座 · ${_party.assignedTable ?? '待配桌'}',
+                                  ),
+                              ],
+                              if (!_invitationReview &&
                                   _party.tables.isNotEmpty) ...[
-                                if (!_party.hasEnded &&
+                                if (!_weekly &&
+                                    !_party.hasEnded &&
                                     _party.hasAdmissionTicket &&
                                     widget.repository
                                         is SecureTogetherPlayRepository)
@@ -1177,13 +1191,11 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   content: _party.rules,
                                 ),
                               ],
-                              if (_invitationReview) ...[
+                              if (_weekly || _invitationReview) ...[
                                 const SizedBox(height: 26),
                                 const TogetherActivitySection(
                                   title: '配桌规则',
-                                  content:
-                                      '周四集中随机配桌，每桌 5 男 5 女。\n'
-                                      '周五北京时间 12:00 在「我的订单」公布本人卡座、同桌头像和入场二维码。',
+                                  content: fridaySeatingRules,
                                 ),
                               ],
                             ],

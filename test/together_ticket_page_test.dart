@@ -9,6 +9,52 @@ import 'package:kingclub/src/features/club/presentation/together_ticket_page.dar
 import 'together_play_test.dart' show fixture;
 
 void main() {
+  testWidgets(
+    'Friday ticket keeps the event roster separate from the assigned table',
+    (tester) async {
+      for (final assigned in [false, true]) {
+        final party = fixture(
+          weeklyFriday: true,
+          state: TogetherJoinState.joined,
+          assignedTable: assigned ? 'V2' : null,
+          tables: assigned
+              ? const [
+                  TogetherActivityTable(
+                    ref: 'table',
+                    name: 'V2',
+                    capacity: 2,
+                    maleSeats: 1,
+                    femaleSeats: 1,
+                    participants: [
+                      TogetherParticipant(
+                        name: '本人',
+                        isMe: true,
+                        gender: TogetherGender.male,
+                        seatIndex: 0,
+                      ),
+                    ],
+                  ),
+                ]
+              : const [],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: TogetherTicketPage(
+              party: party,
+              clock: () => DateTime(2026, 10, 2, 21),
+            ),
+          ),
+        );
+        expect(find.text(assigned ? 'V2' : '待分配'), findsOneWidget);
+        expect(
+          find.text('V2 · 1/2人'),
+          assigned ? findsOneWidget : findsNothing,
+        );
+        expect(find.byKey(const ValueKey('seat-night-0')), findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('server credential expires independently of the activity end', (
     tester,
   ) async {

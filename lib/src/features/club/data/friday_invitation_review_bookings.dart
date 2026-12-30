@@ -10,8 +10,10 @@ const fridayInvitationReviewTitle = '99元周五卡颜派对';
 DateTime fridayInvitationReviewDate(int week) =>
     DateTime.utc(2026, 12, 4 + 7 * week);
 
-DateTime fridayInvitationReviewRelease(int week) =>
-    fridayInvitationReviewDate(week).add(const Duration(hours: 4));
+DateTime fridayInvitationReviewRelease(int week) {
+  final date = fridayInvitationReviewDate(week);
+  return DateTime.utc(date.year, date.month, date.day - 1, 4);
+}
 
 String fridayInvitationReviewLabel(int week) {
   final date = fridayInvitationReviewDate(week);

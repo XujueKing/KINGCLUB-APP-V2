@@ -2,6 +2,11 @@ import 'package:kingclub/src/core/formatters/money.dart';
 
 import 'dart:typed_data';
 
+const fridaySeatingRules =
+    '周四中午 12:00（北京时间）统一配桌，之后报名自动补位。\n'
+    '开场前已付款不足 10 人时，门店可取消本场，未操作则照常开场。\n'
+    '取消后退还实付金额和抵扣权益，退款到账时间以支付渠道为准。';
+
 enum TogetherFeeMode { aa, menPay, hostTreat }
 
 enum TogetherGender { male, female, unspecified }

@@ -1,5 +1,6 @@
 import '../../club/presentation/party_publisher_page.dart';
 import '../../club/presentation/party_allocation_page.dart';
+import '../../club/presentation/friday_schedule_page.dart';
 
 import 'dart:async';
 
@@ -1421,6 +1422,18 @@ class _MerchantState extends State<_MerchantPage> {
                 MaterialPageRoute(
                   builder: (_) => PartyPublisherPage(
                     storeRef: widget.store['ref'] as String,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            _button(
+              reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
+              () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => FridaySchedulePage(
+                    storeRef: widget.store['ref'] as String,
+                    storeName: store['name'] as String,
                   ),
                 ),
               ),

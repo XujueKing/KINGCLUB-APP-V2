@@ -47,6 +47,8 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
   final requestRef = const Uuid().v4();
   TogetherBooking? booking;
   TogetherSeatChoice? seatChoice;
+  bool get _offersSeatChoice =>
+      !widget.party.weeklyFriday && widget.party.tables.isNotEmpty;
   bool busy = false;
   String? error;
   String method = 'store_balance';
@@ -189,7 +191,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     if (party.bookingStatus == 'paying' &&
         party.bookingRef != null &&
         party.bookingPayableMinor != null) {
-      // A payment in progress already holds its seat. Verify it even after sales close.
+      // Verify the original payment even after sales close.
       booking = TogetherBooking(
         ref: party.bookingRef!,
         partyRef: party.ref,
@@ -199,6 +201,11 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         payableMinor: party.bookingPayableMinor!,
       );
       _checkWechat();
+    } else if (_offersSeatChoice) {
+      // The picker pushes a route, which cannot happen during initState.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _prepare();
+      });
     } else {
       _prepare();
     }
@@ -211,7 +218,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
       error = null;
     });
     try {
-      if (widget.party.tables.isNotEmpty && seatChoice == null) {
+      if (_offersSeatChoice && seatChoice == null) {
         final value = await showTogetherSeatPicker(context, widget.party);
         if (!mounted) return;
         if (value == null) {
@@ -386,6 +393,14 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                 reservationRow('活动时间', togetherTimeRange(party)),
                 if (party.scheduleOnly && b == null)
                   reservationRow('活动标价', party.priceLabel),
+                if (party.weeklyFriday && pending)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      fridaySeatingRules,
+                      style: TextStyle(color: Colors.white70, height: 1.5),
+                    ),
+                  ),
                 if (seatChoice case final choice?)
                   reservationRow(
                     '位置',
@@ -393,7 +408,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                         ? '系统随机分配座位'
                         : '自选座位 · ${party.tables.firstWhere((t) => t.ref == choice.tableRef).name}',
                   ),
-                if (party.tables.isNotEmpty && pending && !uncertain)
+                if (_offersSeatChoice && pending && !uncertain)
                   TextButton(
                     onPressed: busy ? null : _changeSeat,
                     child: const Text('重新选择座位'),

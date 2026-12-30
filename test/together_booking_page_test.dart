@@ -1,11 +1,83 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/features/club/data/secure_together_play_repository.dart';
+import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/presentation/together_booking_page.dart';
 
 import 'together_play_test.dart' show fixture;
 
 void main() {
+  testWidgets('only regular AA prompts for a seat before preparing an order', (
+    tester,
+  ) async {
+    const tables = [
+      TogetherActivityTable(
+        ref: 'table',
+        name: 'V2',
+        capacity: 2,
+        maleSeats: 1,
+        femaleSeats: 1,
+      ),
+    ];
+    final orders = <Map<String, dynamic>>[];
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => {
+        'account': {'userAccount': 'member'},
+        'sessionId': 's',
+        'apiKeyId': 'k',
+        'apiKey': 'secret',
+      },
+      request: (id, params, _) async {
+        if (id == 'K261004001992') {
+          return {
+            'result': {
+              'bookingRef': 'order',
+              'storeRef': 'fixture-store',
+              'items': [],
+            },
+          };
+        }
+        expect(id, 'K261004001988');
+        orders.add(Map.from(params));
+        return {
+          'result': {
+            'bookingRef': 'order',
+            'partyRef': params['partyRef'],
+            'status': 'pending',
+            'quote': {
+              'currency': 'CNY',
+              'basePriceCents': '9900',
+              'ageSurchargeCents': '0',
+              'payableCents': '9900',
+            },
+          },
+        };
+      },
+    );
+    for (final weekly in [true, false]) {
+      final party = fixture(weeklyFriday: weekly, tables: tables);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TogetherBookingPage(party: party, repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (weekly) {
+        expect(orders.single.containsKey('seatChoice'), isFalse);
+        expect(find.textContaining('周四中午 12:00（北京时间）统一配桌'), findsOneWidget);
+        expect(find.text('重新选择座位'), findsNothing);
+      } else {
+        expect(find.text('自己选座'), findsOneWidget);
+        expect(find.text('系统随机'), findsOneWidget);
+        await tester.tap(find.text('确认选座，继续报名'));
+        await tester.pumpAndSettle();
+        expect(orders.last['seatChoice'], {'mode': 'random'});
+        expect(find.text('重新选择座位'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets(
     'lost payment response retries unchanged payment and returns after confirmation',
     (tester) async {
