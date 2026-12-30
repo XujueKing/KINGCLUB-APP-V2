@@ -7,7 +7,8 @@ import '../../../core/design_system/king_member_records.dart';
 import '../../../core/formatters/money.dart';
 import '../../../core/session/secure_session_store.dart';
 import '../data/together_hosted.dart';
-import 'reservation_components.dart' show reservationDate, reservationText;
+import 'reservation_components.dart'
+    show personalCancellationNotice, reservationDate, reservationText;
 
 class TogetherHostedPage extends StatefulWidget {
   const TogetherHostedPage({
@@ -249,6 +250,15 @@ class _HostedCard extends StatelessWidget {
                 Text('${text('容量|Capacity|容量|ที่นั่ง')} ${party.capacity}'),
               ],
             ),
+            if (party.publisherType == 'personal' &&
+                (party.status == 'published' ||
+                    party.status == 'scheduled')) ...[
+              const SizedBox(height: 10),
+              Text(
+                personalCancellationNotice(context),
+                style: memberRecordMetadata,
+              ),
+            ],
             if (party.deposit case final deposit?) ...[
               const Divider(color: memberRecordsLine, height: 24),
               MemberRecordField(

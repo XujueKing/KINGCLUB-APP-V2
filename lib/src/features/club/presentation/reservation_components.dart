@@ -14,6 +14,11 @@ String reservationText(BuildContext context, String values) {
   return parts.length > i ? parts[i] : parts[0];
 }
 
+String personalCancellationNotice(BuildContext context) => reservationText(
+  context,
+  '个人组局暂不支持自行取消。如需取消，请联系门店工作人员处理。|You can’t cancel a personal event in the app. Contact the venue staff to request cancellation.|個人組局暫不支援自行取消。如需取消，請聯絡門市工作人員處理。|ยังไม่สามารถยกเลิกกิจกรรมส่วนตัวในแอปได้ หากต้องการยกเลิก โปรดติดต่อพนักงานของร้าน',
+);
+
 String reservationType(BuildContext c, String type) =>
     reservationText(c, switch (type) {
       'booth' => '卡座|Booth|卡座|บูธ',

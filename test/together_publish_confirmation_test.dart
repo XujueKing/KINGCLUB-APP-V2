@@ -198,6 +198,11 @@ void main() {
           expect(find.textContaining('48小时'), findsNothing);
         } else if (!backed) {
           expect(
+            find.textContaining('Contact the venue staff'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('20%'), findsNothing);
+          expect(
             find.textContaining('pending settlement confirmation'),
             findsOneWidget,
           );

@@ -1545,6 +1545,7 @@ void main() {
       expect(repo.hostedCalls, [null]);
       expect(repo.depositCalls, isEmpty);
       expect(find.text('个人发起'), findsOneWidget);
+      expect(find.textContaining('请联系门店工作人员处理'), findsOneWidget);
       expect(find.text('门店官方'), findsOneWidget);
       expect(find.text('已排期'), findsOneWidget);
       expect(find.text('签约合作者'), findsOneWidget);
@@ -1571,7 +1572,11 @@ void main() {
       expect(find.text('本次核销解冻'), findsOneWidget);
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('加载更多'));
+      await tester.scrollUntilVisible(
+        find.text('加载更多'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('加载更多'));
       await tester.pumpAndSettle();
       expect(repo.hostedCalls, [null, 'cursor']);

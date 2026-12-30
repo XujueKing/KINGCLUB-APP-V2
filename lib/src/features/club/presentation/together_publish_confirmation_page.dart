@@ -288,7 +288,7 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                                 '商家取消普通场须至少提前48小时。参加者实付全额原路退回，退还已抵扣的金币和优惠券，商家无需额外赔付。|Merchants must cancel a one-off event at least 48 hours in advance. Guests receive a full refund to the original payment method and get their redeemed coins and coupons back. No extra compensation is due.|商家取消普通場須至少提前48小時。參加者實付全額原路退回，退還已抵扣的金幣和優惠券，商家無需額外賠付。|ร้านค้าต้องยกเลิกกิจกรรมรอบปกติล่วงหน้าอย่างน้อย 48 ชั่วโมง ผู้เข้าร่วมจะได้รับเงินที่ชำระคืนเต็มจำนวนผ่านช่องทางเดิม พร้อมเหรียญและคูปองที่ใช้ไป ร้านค้าไม่ต้องจ่ายค่าชดเชยเพิ่มเติม',
                               )
                             : '普通取消需至少提前48小时。请按签约桌台和活动时段履约。'
-                      : '普通取消需至少提前48小时。发起人取消按整场总费用承担20%违约金。',
+                      : personalCancellationNotice(context),
                   style: const TextStyle(color: legacyGold, height: 1.6),
                 ),
                 CheckboxListTile(
