@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kingclub/src/features/club/presentation/monthly_contracts_page.dart';
 import 'package:kingclub/src/features/partners/data/partner_repository.dart';
 import 'package:kingclub/src/features/partners/presentation/partner_dashboard.dart';
 import 'package:kingclub/src/features/partners/presentation/partner_messages_page.dart';
+import 'package:kingclub/src/features/partners/presentation/partner_records_page.dart';
 import 'package:kingclub/src/features/partners/presentation/partner_tasks_page.dart';
 import 'package:kingclub/src/features/partners/presentation/partner_platform_page.dart';
 import 'package:kingclub/src/features/messaging/data/system_notices_controller.dart';
@@ -126,7 +129,45 @@ void main() {
     },
   );
   testWidgets(
-    'hosting task uses consumption reward and automatic completion, without manual evidence',
+    'monthly task records open the matching contract without acquisition actions',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await tester.pumpWidget(
+        app(
+          PartnerRecordsPage(
+            kind: 'task_records',
+            call: (p) async => p['action'] == 'task_records'
+                ? {
+                    'items': [
+                      {
+                        'taskRef': 'contract-1',
+                        'title': '卡座月签',
+                        'status': 'claimed',
+                      },
+                    ],
+                  }
+                : {
+                    'task': {'kind': 'table_contract', 'title': '卡座月签'},
+                    'claim': {'status': 'claimed'},
+                  },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看详情'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final contract = tester.widget<MonthlyContractDetailPage>(
+        find.byType(MonthlyContractDetailPage),
+      );
+      expect(contract.contractRef, 'contract-1');
+      expect(find.text('提交验收'), findsNothing);
+      expect(find.text('取消本次领取'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'platform hosting task keeps actual earnings without promising automatic payouts',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1100);
       tester.view.devicePixelRatio = 1;
@@ -157,7 +198,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('有效消费的6%–20%（按合作等级）'), findsOneWidget);
+      expect(find.text('平台带局任务'), findsOneWidget);
+      expect(find.textContaining('领取任务不会自动产生收益'), findsOneWidget);
       expect(find.text('任务已获收益 ¥1,234.56'), findsOneWidget);
       expect(find.text('提交验收'), findsNothing);
       expect(find.byType(TextField), findsNothing);

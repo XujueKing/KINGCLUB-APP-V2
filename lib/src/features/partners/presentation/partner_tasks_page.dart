@@ -323,6 +323,9 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
   @override
   Widget build(BuildContext context) {
     final task = data?['task'] as Map?, claim = data?['claim'] as Map?;
+    if (detail && task?['kind'] == 'table_contract') {
+      return MonthlyContractDetailPage(contractRef: widget.taskRef!);
+    }
     final status = claim?['status'];
     return Scaffold(
       backgroundColor: const Color(0xff111111),
@@ -460,7 +463,7 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
                   const SizedBox(height: 12),
                   Text(
                     task['kind'] == 'organize'
-                        ? t('organizeReward')
+                        ? t('organizeTask')
                         : '${_money(task['minimumCents'])} – ${_money(task['maximumCents'])}',
                     style: const TextStyle(
                       fontSize: 22,
@@ -474,6 +477,16 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
                   ),
                   const SizedBox(height: 16),
                   Text('${t('deadline')}\n${task['endsAt']}'),
+                  if (task['kind'] == 'organize') ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      t('organizeTaskNote'),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
                   if (data?['canPublish'] == true && task['status'] == 'draft')
                     button(
                       'publishTask',
@@ -498,14 +511,6 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
                     if ((claim['reason'] as String? ?? '').isNotEmpty)
                       Text(claim['reason'] as String),
                     if (task['kind'] == 'organize') ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        t('organizeTaskNote'),
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          height: 1.5,
-                        ),
-                      ),
                       const SizedBox(height: 12),
                       Text(
                         '${t('taskEarned')} ${_money(claim['earnedCents'])}',
@@ -637,19 +642,6 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
                       style: const TextStyle(fontSize: 20),
                     ),
                     const SizedBox(height: 10),
-                    if (widget.kind == 'tasks' &&
-                        !widget.management &&
-                        widget.storeRef == null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: Text(
-                          t('taskHallNote'),
-                          style: const TextStyle(
-                            color: Colors.white60,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
                     if (widget.kind == 'ledger') ...[
                       if (['organizer', 'referrer'].contains(row['kind'])) ...[
                         Text(t(row['kind'] as String)),
@@ -677,7 +669,7 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
                     ] else ...[
                       Text(
                         row['kind'] == 'organize'
-                            ? t('organizeReward')
+                            ? t('organizeTask')
                             : row['kind'] == 'table_contract'
                             ? t('monthlyTasks')
                             : '${_money(row['minimumCents'])} – ${_money(row['maximumCents'])}',
@@ -707,7 +699,7 @@ class _PartnerTasksState extends State<PartnerTasksPage> {
                                       ),
                                     ),
                                   )
-                                  .then((_) => request())
+                                  .then((_) => request(null, true))
                             : open(
                                 ref: widget.kind == 'tasks'
                                     ? row['ref'] as String

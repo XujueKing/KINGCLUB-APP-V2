@@ -454,6 +454,8 @@ class TogetherParty {
   final String? bookingRef;
   final int? bookingPayableMinor;
   final TogetherMemberReceipt? myReceipt;
+  bool get pendingFreeConfirmation =>
+      bookingStatus == 'pending' && bookingPayableMinor == 0;
   bool get useBookingQuote =>
       hasAdmissionTicket ||
       bookingStatus == 'paid' ||
@@ -490,7 +492,8 @@ class TogetherParty {
       : state;
   String get actionLabel => switch (actionState) {
     TogetherJoinState.available => '抢定',
-    TogetherJoinState.pendingPayment => '继续支付',
+    TogetherJoinState.pendingPayment =>
+      pendingFreeConfirmation ? '确认报名' : '继续支付',
     TogetherJoinState.joined => '入场码',
     TogetherJoinState.full => '已满员',
     TogetherJoinState.closed => '已截止',

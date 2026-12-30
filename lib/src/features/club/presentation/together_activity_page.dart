@@ -650,7 +650,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     if (party.eligible == false) return '暂不可订';
     return switch (party.actionState) {
       TogetherJoinState.available => '预定',
-      TogetherJoinState.pendingPayment => '继续付款',
+      TogetherJoinState.pendingPayment when !party.pendingFreeConfirmation =>
+        '继续付款',
       _ => party.actionLabel,
     };
   }
@@ -813,7 +814,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
               FilledButton(
                 style: _reserveStyle,
                 onPressed: () => Navigator.pop(sheet, true),
-                child: const Text('确认预定，去付款'),
+                child: Text(
+                  party.pendingFreeConfirmation ? '确认报名' : '确认预定，去付款',
+                ),
               ),
             ],
           ),

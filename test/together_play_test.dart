@@ -1054,6 +1054,15 @@ void main() {
     final free = fixture(fee: TogetherFeeMode.hostTreat);
     expect(free.priceLabel, '免费参加');
     expect(free.actionLabel, '抢定');
+    TogetherParty pending(int? amount) => fixture(
+      state: TogetherJoinState.pendingPayment,
+      bookingStatus: 'pending',
+      bookingPayableMinor: amount,
+    );
+    expect(pending(0).actionLabel, '确认报名');
+    expect(pending(0).hasAdmissionTicket, isFalse);
+    expect(pending(9900).actionLabel, '继续支付');
+    expect(pending(null).actionLabel, '继续支付');
     expect(fixture(capacity: 3).actionLabel, '已满员');
     expect(
       fixture(capacity: 3, state: TogetherJoinState.joined).actionLabel,

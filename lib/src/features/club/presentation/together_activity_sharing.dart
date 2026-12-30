@@ -16,6 +16,7 @@ import '../../messaging/presentation/chat_member_avatar.dart';
 import '../../messaging/presentation/direct_chat_page.dart';
 import '../data/together_activity_invite.dart';
 import '../data/together_play.dart';
+import 'reservation_components.dart' show reservationText;
 import 'together_activity_content.dart';
 import 'together_activity_feedback_page.dart';
 
@@ -610,7 +611,15 @@ Future<T?> _showShareSheet<T>(
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        Text(
+          reservationText(
+            sheetContext,
+            '分享不占座，好友需自行报名。|Sharing doesn’t reserve seats. Friends must sign up themselves.|分享不佔座，好友需自行報名。|การแชร์ไม่ใช่การจองที่นั่ง เพื่อนต้องลงทะเบียนด้วยตนเอง',
+          ),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: _shareMuted, fontSize: 13, height: 1.4),
+        ),
+        const SizedBox(height: 12),
         Flexible(child: content(sheetContext)),
       ],
     ),

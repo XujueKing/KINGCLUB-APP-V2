@@ -881,6 +881,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: KingTheme.dark,
+          locale: kingSupportedLocales.first,
+          supportedLocales: kingSupportedLocales,
+          localizationsDelegates: kingLocalizationDelegates,
           home: TogetherActivityPage(
             party: party,
             repository: Feed(),
@@ -896,6 +899,7 @@ void main() {
       await tester.pumpAndSettle();
       for (final label in [
         '分享至',
+        '分享不占座，好友需自行报名。',
         'Kingclub好友',
         '微信好友',
         '朋友圈',

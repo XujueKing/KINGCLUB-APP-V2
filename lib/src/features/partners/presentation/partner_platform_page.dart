@@ -27,6 +27,7 @@ import '../../commerce/presentation/procurement_page.dart';
 import '../../club/presentation/reservation_products_page.dart';
 import '../../club/presentation/monthly_contracts_page.dart';
 import '../../club/presentation/reservation_components.dart';
+import 'partner_hosting_page.dart';
 import 'partner_tasks_page.dart';
 import 'partner_policy_page.dart';
 import 'store_party_settings_page.dart';
@@ -321,6 +322,17 @@ class _PartnerPlatformPageState extends State<PartnerPlatformPage> {
                   ),
                 ),
                 _entries([
+                  _entry(
+                    'hosting',
+                    Icons.event_available_outlined,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => PartnerHostingPage(call: call),
+                      ),
+                    ),
+                    personal: true,
+                  ),
                   _entry(
                     'monthlyTables',
                     Icons.event_seat_outlined,
@@ -1486,6 +1498,18 @@ class _MerchantState extends State<_MerchantPage> {
               () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => ReservationProductsPage(
+                    storeRef: widget.store['ref'] as String,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            _button(
+              partnerText(c, 'hosting'),
+              () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PartnerHostingPage(
+                    call: widget.call,
                     storeRef: widget.store['ref'] as String,
                   ),
                 ),
