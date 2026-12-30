@@ -241,6 +241,7 @@ class _StoreHomeState extends State<StoreHomePage> {
     double? height,
     double? width,
     BoxFit fit = BoxFit.cover,
+    Alignment alignment = Alignment.center,
   }) {
     final url = _text(source);
     final fallback = ColoredBox(
@@ -262,6 +263,7 @@ class _StoreHomeState extends State<StoreHomePage> {
           : CachedMediaImage(
               url,
               fit: fit,
+              alignment: alignment,
               private: false,
               cacheWidth: height == 64 ? 160 : 960,
               errorBuilder: (_, _, _) => fallback,
@@ -863,7 +865,9 @@ class _StoreHomeState extends State<StoreHomePage> {
                     aspectRatio: 2.24,
                     child: Stack(
                       children: [
-                        Positioned.fill(child: _image(row['image'])),
+                        Positioned.fill(
+                          child: _image(row['image'], alignment: ink.alignment),
+                        ),
                         Positioned.fill(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
@@ -872,7 +876,9 @@ class _StoreHomeState extends State<StoreHomePage> {
                                 end: Alignment.bottomCenter,
                                 colors: [
                                   Colors.transparent,
-                                  ink.veil.withValues(alpha: .12),
+                                  ink.veil.withValues(
+                                    alpha: ink.compactVeilAlpha,
+                                  ),
                                 ],
                                 stops: const [.4, 1],
                               ),

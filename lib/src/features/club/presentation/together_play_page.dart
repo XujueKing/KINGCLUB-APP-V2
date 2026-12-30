@@ -847,6 +847,7 @@ class TogetherAvailableRow extends StatelessWidget {
                   ? Image.asset(
                       poster,
                       fit: BoxFit.cover,
+                      alignment: ink.alignment,
                       cacheWidth: decodeWidth,
                     )
                   : ink.posterFile != null
@@ -854,11 +855,13 @@ class TogetherAvailableRow extends StatelessWidget {
                       ink.posterFile!,
                       key: ValueKey(poster),
                       fit: BoxFit.cover,
+                      alignment: ink.alignment,
                       cacheWidth: decodeWidth,
                       gaplessPlayback: true,
                       errorBuilder: (_, _, _) => CachedMediaImage(
                         poster,
                         fit: BoxFit.cover,
+                        alignment: ink.alignment,
                         cacheWidth: decodeWidth,
                         placeholder: const SizedBox.shrink(),
                       ),
@@ -866,6 +869,7 @@ class TogetherAvailableRow extends StatelessWidget {
                   : CachedMediaImage(
                       poster,
                       fit: BoxFit.cover,
+                      alignment: ink.alignment,
                       cacheWidth: decodeWidth,
                       placeholder: const SizedBox.shrink(),
                     );
@@ -965,7 +969,9 @@ class TogetherAvailableRow extends StatelessWidget {
                                   end: Alignment.bottomCenter,
                                   colors: [
                                     Colors.transparent,
-                                    ink.veil.withValues(alpha: .12),
+                                    ink.veil.withValues(
+                                      alpha: ink.compactVeilAlpha,
+                                    ),
                                   ],
                                   stops: [.4, 1],
                                 ),

@@ -26,6 +26,26 @@ TogetherArtworkSample sample(
 }
 
 void main() {
+  test(
+    'compact portrait fallback samples the upper crop shown in store cards',
+    () {
+      final portrait = sample(
+        40,
+        50,
+        (_, y) => y < 18 ? Colors.black : Colors.white,
+      );
+      const text = Rect.fromLTRB(0, .55, .7, 1);
+      expect(portrait.alignmentFor(2.24), Alignment.topCenter);
+      expect(portrait.colorInRegion(2.24, text), Colors.black);
+      expect(portrait.alignmentFor(353 / 435), Alignment.center);
+      expect(portrait.colorInRegion(353 / 435, text), Colors.white);
+      expect(
+        sample(64, 28, (_, _) => Colors.white).alignmentFor(2.24),
+        Alignment.center,
+      );
+    },
+  );
+
   testWidgets(
     'decoded asset decisions follow source changes and reuse samples',
     (tester) async {

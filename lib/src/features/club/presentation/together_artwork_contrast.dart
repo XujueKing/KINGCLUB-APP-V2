@@ -14,10 +14,21 @@ class TogetherArtworkSample {
   final Uint8List rgba;
   final File? file;
 
+  // Portrait covers reserve their lower half for large-card copy.
+  Alignment alignmentFor(double aspectRatio) =>
+      aspectRatio >= 2 && height > width
+      ? Alignment.topCenter
+      : Alignment.center;
+
+  double _cropTop(double aspectRatio, double factor) =>
+      alignmentFor(aspectRatio) == Alignment.topCenter
+      ? 0
+      : (height * factor - 1) / 2;
+
   Color colorInRegion(double aspectRatio, Rect region) {
     final factor = math.max(aspectRatio / width, 1 / height);
     final left = (width * factor - aspectRatio) / 2;
-    final top = (height * factor - 1) / 2;
+    final top = _cropTop(aspectRatio, factor);
     var red = 0.0, green = 0.0, blue = 0.0, count = 0;
     for (var y = 0; y < height; y++) {
       final dy = (y + .5) * factor - top;
@@ -44,7 +55,7 @@ class TogetherArtworkSample {
   Color darkTextTone(double aspectRatio) {
     final factor = math.max(aspectRatio / width, 1 / height);
     final left = (width * factor - aspectRatio) / 2;
-    final top = (height * factor - 1) / 2;
+    final top = _cropTop(aspectRatio, factor);
     var red = 0.0, green = 0.0, blue = 0.0, count = 0;
     for (var y = 0; y < height; y++) {
       final dy = (y + .5) * factor - top;
@@ -86,7 +97,7 @@ class TogetherArtworkSample {
   Color footerTint(double aspectRatio, {required bool blackText}) {
     final factor = math.max(aspectRatio / width, 1 / height);
     final left = (width * factor - aspectRatio) / 2;
-    final top = (height * factor - 1) / 2;
+    final top = _cropTop(aspectRatio, factor);
     var red = 0.0, green = 0.0, blue = 0.0, count = 0;
     for (var y = 0; y < height; y++) {
       final dy = (y + .5) * factor - top;
@@ -158,7 +169,10 @@ class TogetherArtworkInk {
     this.footerColor,
     this.posterFile,
     this.darkTone,
+    this.alignment = Alignment.center,
   });
+  final Alignment alignment;
+  double get compactVeilAlpha => alignment == Alignment.topCenter ? .6 : .12;
   final bool black, ready;
   final Color? footerColor;
   final File? posterFile;
@@ -321,6 +335,8 @@ class _TogetherArtworkContrastState extends State<TogetherArtworkContrast> {
         context,
         TogetherArtworkInk(
           posterFile: sample?.file,
+          alignment:
+              sample?.alignmentFor(widget.aspectRatio) ?? Alignment.center,
           ready:
               widget.source == null ||
               snapshot.hasData ||
