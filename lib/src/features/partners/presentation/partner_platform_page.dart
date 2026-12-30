@@ -30,6 +30,7 @@ import '../../club/presentation/reservation_components.dart';
 import 'partner_tasks_page.dart';
 import 'partner_policy_page.dart';
 import 'store_party_settings_page.dart';
+import 'admission_staff_page.dart';
 import 'partner_transfer_page.dart';
 import 'partner_withdrawal_page.dart';
 import 'partner_withdrawal_history_page.dart';
@@ -1441,6 +1442,18 @@ class _MerchantState extends State<_MerchantPage> {
                 ),
               ),
             ],
+            const SizedBox(height: 20),
+            _button(
+              admissionStaffTitle(c),
+              () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AdmissionStaffPage(
+                    storeRef: widget.store['ref'] as String,
+                    storeName: store['name'] as String,
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 20),
             _button(
               reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
