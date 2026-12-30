@@ -205,6 +205,33 @@ void main() {
   );
 
   testWidgets(
+    'daily is independent of Friday availability and excluded from host treat',
+    (t) async {
+      await mount(t, merchant: true);
+      await tap(t, '下一步');
+      await tap(t, '男A女免');
+      await enter(t, '活动主题', 'Test merchant activity');
+      await enter(t, '欢迎语', 'Test welcome');
+      t.testTextInput.hide();
+      await t.pumpAndSettle();
+      await tap(t, '下一步');
+      expect(find.text('Every Friday'), findsNothing);
+      await tap(t, 'Daily');
+      expect(find.text('2 days · 2 sessions'), findsOneWidget);
+      await tap(t, '上一步');
+      await tap(t, '我请客');
+      await tap(t, '下一步');
+      expect(find.text('Daily'), findsNothing);
+      expect(find.text('2 days · 2 sessions'), findsNothing);
+      await tap(t, '上一步');
+      await tap(t, 'AA组局');
+      await tap(t, '下一步');
+      expect(find.text('Daily'), findsOneWidget);
+      expect(find.text('2 days · 2 sessions'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'merchant selects several reserved tables and sees per-table package total',
     (t) async {
       await mount(t, merchant: true);

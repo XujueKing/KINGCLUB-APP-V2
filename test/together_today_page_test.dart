@@ -1109,6 +1109,79 @@ void main() {
     expect(find.text('批准'), findsNWidgets(2));
   });
 
+  testWidgets('每日系列 31 场跨月选择，资格、桌位、价格和报名都跟随当前场次', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final feed = Feed();
+    final dates = [
+      for (var i = 0; i < 31; i++)
+        (ref: 'series-$i', startsAt: DateTime(2099, 10, 30 + i, 21)),
+    ];
+    for (final i in [0, 30]) {
+      feed.sessions[dates[i].ref] = old.fixture(
+        ref: dates[i].ref,
+        year: 2099,
+        day: 30 + i,
+        sessions: dates.where((date) => date.ref != dates[i].ref).toList(),
+        eligible: i == 30,
+        eligibilityReasons: i == 0 ? ['本场年龄不符'] : [],
+        personalPriceMinor: i == 30 ? 7600 : null,
+        tables: [
+          TogetherActivityTable(
+            ref: 'table-$i',
+            name: 'A$i',
+            capacity: 10,
+            maleSeats: 5,
+            femaleSeats: 5,
+          ),
+        ],
+      );
+    }
+    TogetherParty? joined;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KingTheme.dark,
+        home: TogetherActivityPage(
+          party: feed.sessions.values.first,
+          repository: feed,
+          onJoin: (party) async => joined = party,
+          onAdmission: (_) async {},
+          onViewed: () {},
+          initialReadComplete: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const ValueKey('together-session-picker'));
+    final action = find.byType(TogetherActivityAction);
+    expect(find.text('选择场次 · 共31场'), findsOneWidget);
+    expect(find.textContaining('本场年龄不符'), findsOneWidget);
+    expect(tester.widget<TogetherActivityAction>(action).onPressed, isNull);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('11月29日  21:00').last);
+    await tester.pumpAndSettle();
+    expect(feed.detailCalls, 1);
+    expect(tester.widget<DropdownButton<String>>(picker).value, 'series-30');
+    expect(find.textContaining('本场年龄不符'), findsNothing);
+    expect(find.text('¥76.00'), findsOneWidget);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(joined?.ref, 'series-30');
+    expect(joined?.tables.single.name, 'A30');
+    expect(joined?.personalPriceMinor, 7600);
+
+    feed.failDetail = true;
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('11月28日  21:00').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('切换失败'), findsOneWidget);
+    expect(tester.widget<DropdownButton<String>>(picker).value, 'series-30');
+    expect(find.text('¥76.00'), findsOneWidget);
+  });
   testWidgets('Friday detail and reservation show the same member quote', (
     tester,
   ) async {

@@ -14,12 +14,14 @@ void main() {
     'official',
     'collaborator',
     'friday',
+    'daily',
   ]) {
     testWidgets(
       'publishes with correct deposit and stable retries for $publisher',
       (tester) async {
         final weekly = publisher == 'friday';
-        final official = publisher == 'official' || weekly;
+        final daily = publisher == 'daily';
+        final official = publisher == 'official' || weekly || daily;
         final backed = official || publisher == 'collaborator';
         final expires = DateTime.now().toUtc().add(const Duration(minutes: 10));
         final calls = <Map<String, dynamic>>[];
@@ -45,9 +47,14 @@ void main() {
               } else {
                 expect(payload.containsKey('weeklyFriday'), isFalse);
               }
+              if (daily) {
+                expect(payload['dailyCount'], 3);
+                expect(payload['totalCents'], '100000');
+              }
               return {
                 'result': {
                   'quoteRef': 'quote',
+                  if (daily) 'dailyCount': 3,
                   'totalCents': '100000',
                   'depositCents': backed ? '0' : '100000',
                   'priceCents': '15000',
@@ -66,6 +73,14 @@ void main() {
             return {
               'result': {
                 'partyRef': 'published-party',
+                if (daily) ...{
+                  'dailyCount': 3,
+                  'partyRefs': [
+                    'published-party',
+                    'second-party',
+                    'last-party',
+                  ],
+                },
                 'frozenCents': backed ? '0' : '100000',
               },
             };
@@ -93,6 +108,7 @@ void main() {
         final draft = TogetherPartyDraft(
           official: official,
           weeklyFriday: weekly,
+          dailyCount: daily ? 3 : 1,
           tablePool: official ? const [table] : const [],
           contractRef: publisher == 'collaborator' ? 'contract' : null,
           table: official ? null : table,
@@ -102,9 +118,13 @@ void main() {
           place: '地点',
           startsAt: weekly
               ? DateTime.utc(2030, 1, 11, 12)
+              : daily
+              ? DateTime.utc(2030, 1, 30, 12)
               : DateTime.now().add(const Duration(days: 3)),
           endsAt: weekly
               ? DateTime.utc(2030, 1, 11, 18)
+              : daily
+              ? DateTime.utc(2030, 1, 30, 18)
               : DateTime.now().add(const Duration(days: 3, hours: 4)),
           capacity: 10,
           feeMode: TogetherFeeMode.aa,
@@ -150,18 +170,31 @@ void main() {
           expect(calls, isEmpty);
           return;
         }
-        expect(
-          find.text(
-            weekly ? '2030-01-11 20:00' : reservationDate(draft.startsAt),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.text(
-            weekly ? '2030-01-12 02:00' : reservationDate(draft.endsAt),
-          ),
-          findsOneWidget,
-        );
+        if (daily) {
+          expect(find.text('3 days · 3 sessions'), findsOneWidget);
+          expect(
+            find.text('2030-01-30 20:00\n→ 2030-01-31 02:00'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('2030-02-01 20:00\n→ 2030-02-02 02:00'),
+            findsOneWidget,
+          );
+          expect(find.text('Base cost per session'), findsOneWidget);
+        } else {
+          expect(
+            find.text(
+              weekly ? '2030-01-11 20:00' : reservationDate(draft.startsAt),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              weekly ? '2030-01-12 02:00' : reservationDate(draft.endsAt),
+            ),
+            findsOneWidget,
+          );
+        }
         expect(
           find.text(publisher == 'collaborator' ? '签约位置' : '预留位置'),
           findsOneWidget,
@@ -172,7 +205,7 @@ void main() {
         expect(find.text('¥1,000.00'), findsOneWidget);
         expect(
           find.textContaining(
-            weekly
+            weekly || daily
                 ? TogetherPartySchedule.beijingTime(expires)
                 : reservationDate(expires),
           ),
@@ -184,7 +217,7 @@ void main() {
         );
         expect(
           find.text(switch (publisher) {
-            'official' || 'friday' => '商家官方活动 · 无需押金',
+            'official' || 'friday' || 'daily' => '商家官方活动 · 无需押金',
             'collaborator' => '签约位置活动 · 无需另付押金',
             _ => '冻结 APP 余额 ¥1,000.00',
           }),
@@ -196,6 +229,9 @@ void main() {
         if (weekly) {
           expect(find.textContaining('Thursday at 12:00'), findsOneWidget);
           expect(find.textContaining('48小时'), findsNothing);
+        } else if (daily) {
+          expect(find.textContaining('stops the entire batch'), findsOneWidget);
+          expect(find.text('Publish 3 sessions'), findsOneWidget);
         } else if (!backed) {
           expect(
             find.textContaining('Contact the venue staff'),
@@ -228,13 +264,24 @@ void main() {
         }
         expect(published, isNull);
         expect(find.text('发布成功'), findsOneWidget);
-        expect(find.text('published-party'), findsOneWidget);
         await tester.scrollUntilVisible(
-          find.text('查看活动'),
+          find.text('published-party'),
           180,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.text('查看活动'), findsOneWidget);
+        expect(find.text('published-party'), findsOneWidget);
+        final details = find.text(daily ? 'View first session' : '查看活动');
+        await tester.scrollUntilVisible(
+          details,
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(details, findsOneWidget);
+        if (daily) {
+          expect(find.text('First session ID'), findsOneWidget);
+          expect(find.textContaining('3 sessions published'), findsOneWidget);
+          expect(find.text('Manage Friday schedule'), findsNothing);
+        }
         expect(find.byType(Checkbox), findsNothing);
         if (official) {
           await tester.scrollUntilVisible(

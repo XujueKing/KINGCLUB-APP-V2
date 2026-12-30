@@ -41,6 +41,19 @@ class TogetherPartySchedule {
       .substring(0, 16)
       .replaceFirst('T', ' ');
 
+  static String beijingRange(
+    DateTime start,
+    DateTime end, {
+    int dayOffset = 0,
+  }) {
+    final offset = Duration(days: dayOffset);
+    final from = beijingTime(start.add(offset));
+    final to = beijingTime(end.add(offset));
+    return from.substring(0, 10) == to.substring(0, 10)
+        ? '$from – ${to.substring(11)}'
+        : '$from\n→ $to';
+  }
+
   static bool isFridayStart(DateTime instant) {
     final utc = instant.toUtc();
     return utc.weekday == DateTime.friday &&
@@ -86,6 +99,7 @@ class TogetherPartyDraft {
     this.additionalPosters = const [],
     this.official = false,
     this.weeklyFriday = false,
+    this.dailyCount = 1,
     this.contractRef,
     this.schedule = const TogetherPartySchedule(),
     this.allowCoins = false,
@@ -100,6 +114,8 @@ class TogetherPartyDraft {
   final String theme, cityCode, place, description;
   final TogetherStore store;
   final bool official, allowCoins, weeklyFriday;
+  static const maxDailyCount = 31;
+  final int dailyCount;
   final String? contractRef;
   final TogetherPartySchedule schedule;
   bool get backedPublication => official || contractRef != null;
@@ -152,6 +168,16 @@ class TogetherPartyDraft {
     }
     final timeError = schedule.validate(startsAt, endsAt, now);
     if (timeError != null) return timeError;
+    if (dailyCount < 1 || dailyCount > maxDailyCount) {
+      return '每日固定场请选择2至$maxDailyCount天';
+    }
+    if (dailyCount > 1 &&
+        (!official ||
+            contractRef != null ||
+            weeklyFriday ||
+            feeMode == TogetherFeeMode.hostTreat)) {
+      return '每日固定场仅限门店官方的AA组局或男A女免，不可同时选择每周五';
+    }
     if (weeklyFriday &&
         (!official ||
             contractRef != null ||

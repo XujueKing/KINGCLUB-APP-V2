@@ -18,12 +18,14 @@ class TogetherPublicationQuote {
     required this.expiresAt,
     required this.policyVersion,
     required this.sessionIdentity,
+    this.dailyCount = 1,
     this.malePriceCents,
     this.femalePriceCents,
   });
   final String ref, depositCents, priceCents, policyVersion;
   final DateTime expiresAt;
   final String sessionIdentity;
+  final int dailyCount;
   final String? malePriceCents, femalePriceCents;
 }
 
@@ -460,6 +462,7 @@ class SecureTogetherPublication {
           'cityCode': draft.cityCode,
           'allowCoins': draft.allowCoins,
           if (draft.weeklyFriday) 'weeklyFriday': true,
+          if (draft.dailyCount > 1) 'dailyCount': draft.dailyCount,
           'publisherType': draft.contractRef != null
               ? 'collaborator'
               : draft.official
@@ -512,13 +515,15 @@ class SecureTogetherPublication {
       result['depositCents'] ??
           (draft.backedPublication ? null : result['totalCents']),
     );
-    if (_money(result['totalCents']) != '${draft.totalCostMinor}' ||
+    if ((result['dailyCount'] ?? 1) != draft.dailyCount ||
+        _money(result['totalCents']) != '${draft.totalCostMinor}' ||
         deposit !=
             (draft.backedPublication ? '0' : '${draft.totalCostMinor}')) {
       _invalid();
     }
     return TogetherPublicationQuote(
       ref: _ref(result['quoteRef']),
+      dailyCount: draft.dailyCount,
       depositCents: deposit,
       priceCents: _money(result['priceCents']),
       expiresAt: expiresAt,
@@ -552,6 +557,17 @@ class SecureTogetherPublication {
       identity,
     );
     if (_money(result['frozenCents']) != quote.depositCents) _invalid();
-    return _ref(result['partyRef']);
+    final first = _ref(result['partyRef']);
+    if ((result['dailyCount'] ?? 1) != quote.dailyCount) _invalid();
+    if (quote.dailyCount > 1) {
+      final refs = result['partyRefs'];
+      if (refs is! List ||
+          refs.length != quote.dailyCount ||
+          refs.first != first ||
+          refs.map(_ref).toSet().length != quote.dailyCount) {
+        _invalid();
+      }
+    }
+    return first;
   }
 }

@@ -103,7 +103,9 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
     final q = _quote;
     final draft = widget.draft;
     final ref = _publishedRef;
-    String displayTime(DateTime date) => draft.weeklyFriday
+    final days = draft.dailyCount;
+    final daily = days > 1;
+    String displayTime(DateTime date) => draft.weeklyFriday || daily
         ? TogetherPartySchedule.beijingTime(date)
         : reservationDate(date);
     return PopScope<String>(
@@ -149,26 +151,72 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                         '每周五 · 北京时间|Every Friday · Beijing time|每週五 · 北京時間|ทุกวันศุกร์ · เวลาปักกิ่ง',
                       ),
                     ),
-                  reservationRow('开始时间', displayTime(draft.startsAt)),
-                  reservationRow('结束时间', displayTime(draft.endsAt)),
+                  if (daily) ...[
+                    reservationRow(
+                      reservationText(context, '每日固定场|Daily|每日固定場|ทุกวัน'),
+                      reservationText(
+                        context,
+                        '连续 $days 天 · 共 $days 场|$days days · $days sessions|連續 $days 天 · 共 $days 場|$days วัน · $days รอบ',
+                      ),
+                    ),
+                    reservationRow(
+                      reservationText(
+                        context,
+                        '首场（北京时间）|First session (Beijing time)|首場（北京時間）|รอบแรก (เวลาปักกิ่ง)',
+                      ),
+                      TogetherPartySchedule.beijingRange(
+                        draft.startsAt,
+                        draft.endsAt,
+                      ),
+                    ),
+                    reservationRow(
+                      reservationText(
+                        context,
+                        '末场（北京时间）|Last session (Beijing time)|末場（北京時間）|รอบสุดท้าย (เวลาปักกิ่ง)',
+                      ),
+                      TogetherPartySchedule.beijingRange(
+                        draft.startsAt,
+                        draft.endsAt,
+                        dayOffset: days - 1,
+                      ),
+                    ),
+                  ] else ...[
+                    reservationRow('开始时间', displayTime(draft.startsAt)),
+                    reservationRow('结束时间', displayTime(draft.endsAt)),
+                  ],
                   reservationRow('地点', draft.place),
                   reservationRow(
                     draft.contractRef == null ? '预留位置' : '签约位置',
                     draft.reservedTables.map((t) => t.name).join('、'),
                   ),
                   reservationRow(
-                    '活动人数',
+                    daily
+                        ? reservationText(
+                            context,
+                            '每场人数|Guests per session|每場人數|จำนวนคนต่อรอบ',
+                          )
+                        : '活动人数',
                     draft.maleSeats == null
                         ? '${draft.capacity} 人'
                         : '${draft.capacity} 人（男 ${draft.maleSeats} · 女 ${draft.femaleSeats}）',
                   ),
                   if (draft.package case final package?)
                     reservationRow(
-                      '活动套餐',
+                      daily
+                          ? reservationText(
+                              context,
+                              '每场套餐|Package per session|每場套餐|แพ็กเกจต่อรอบ',
+                            )
+                          : '活动套餐',
                       '${package.name} × ${draft.packageCount}',
                     ),
                   reservationRow(
-                    '基准总价',
+                    daily
+                        ? reservationText(
+                            context,
+                            '每场基础消费|Base cost per session|每場基礎消費|ค่าใช้จ่ายพื้นฐานต่อรอบ',
+                          )
+                        : '基准总价',
                     '¥${moneyCents(draft.totalCostMinor)}',
                   ),
                   if (ref == null && q != null)
@@ -189,9 +237,27 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
             ),
             if (ref != null) ...[
               const SizedBox(height: 20),
-              const Text('活动编号', style: TextStyle(color: Colors.white60)),
+              Text(
+                daily
+                    ? reservationText(
+                        context,
+                        '首场活动编号|First session ID|首場活動編號|รหัสรอบแรก',
+                      )
+                    : '活动编号',
+                style: const TextStyle(color: Colors.white60),
+              ),
               const SizedBox(height: 6),
               SelectableText(ref, style: const TextStyle(color: legacyGold)),
+              if (daily) ...[
+                const SizedBox(height: 12),
+                Text(
+                  reservationText(
+                    context,
+                    '已发布 $days 场。打开首场详情，切换日期可查看其他场次。|$days sessions published. Open the first session and select another date to view it.|已發布 $days 場。打開首場詳情，切換日期可查看其他場次。|เผยแพร่แล้ว $days รอบ เปิดรายละเอียดรอบแรกแล้วเลือกวันที่อื่นเพื่อดูรอบนั้น',
+                  ),
+                  style: const TextStyle(color: Colors.white70, height: 1.5),
+                ),
+              ],
               if (!draft.backedPublication) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -204,7 +270,12 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
               ],
               const SizedBox(height: 24),
               reservationButton(
-                '查看活动',
+                daily
+                    ? reservationText(
+                        context,
+                        '查看首场|View first session|查看首場|ดูรอบแรก',
+                      )
+                    : '查看活动',
                 () => openInvitedTogetherActivity(context, ref),
               ),
               if (draft.weeklyFriday) ...[
@@ -264,6 +335,11 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                           context,
                           '首场已选 ${draft.packageCount} 桌。后续每场需在「周五排期」独立预选 ${draft.packageCount} 桌后开放报名。周四 12:00（北京时间）统一配桌，后续报名自动补位。|First session: ${draft.packageCount} tables selected. In Friday schedule, select ${draft.packageCount} tables for each later session to open bookings. Seats are assigned Thursday at 12:00 Beijing time. Later bookings fill open seats automatically.|首場已選 ${draft.packageCount} 桌。後續每場需在「週五排期」獨立預選 ${draft.packageCount} 桌後開放報名。週四 12:00（北京時間）統一配桌，後續報名自動補位。|รอบแรกเลือกไว้ ${draft.packageCount} โต๊ะ แต่ละรอบถัดไปต้องเลือก ${draft.packageCount} โต๊ะในตารางวันศุกร์ก่อนเปิดจอง จัดโต๊ะวันพฤหัสบดี 12:00 น. เวลาปักกิ่ง การจองภายหลังเติมที่ว่างอัตโนมัติ',
                         )
+                      : daily
+                      ? reservationText(
+                          context,
+                          '每天同一时段预留相同桌台，报名、分桌和入场券按日期独立。任一天桌台冲突，整批不发布。|The same tables and time are reserved each day. Bookings, seating and tickets are separate for each date. A table conflict on any day stops the entire batch.|每天同一時段預留相同桌台，報名、分桌和入場券按日期獨立。任一天桌台衝突，整批不發布。|จองโต๊ะและเวลาเดิมทุกวัน แยกการสมัคร การจัดโต๊ะ และบัตรเข้าร่วมตามวันที่ หากโต๊ะชนกันวันใดจะไม่เผยแพร่ทั้งชุด',
+                        )
                       : draft.backedPublication
                       ? draft.contractRef == null
                             ? '本店官方活动预留真实位置，购买前不公开编号。'
@@ -317,6 +393,11 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                 reservationButton(
                   _attempted
                       ? '重试确认发布'
+                      : daily
+                      ? reservationText(
+                          context,
+                          '确认发布 $days 场|Publish $days sessions|確認發布 $days 場|เผยแพร่ $days รอบ',
+                        )
                       : draft.backedPublication
                       ? '确认发布AA邀请'
                       : '确认冻结押金并发布',

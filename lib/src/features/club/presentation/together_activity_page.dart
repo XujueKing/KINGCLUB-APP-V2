@@ -340,7 +340,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
 
   Future<void> _load([String? target]) async {
     final ref = target ?? _party.ref;
-    final switchingWeek = ref != _party.ref;
+    final switching = ref != _party.ref;
     setState(() {
       _loading = true;
       _error = null;
@@ -348,8 +348,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     try {
       final value = await widget.repository.detail(ref);
       if (value.ref != ref ||
-          switchingWeek &&
-              (!value.weeklyFriday || value.storeRef != _party.storeRef)) {
+          switching &&
+              (value.weeklyFriday != _weekly ||
+                  value.storeRef != _party.storeRef)) {
         throw StateError('Activity mismatch');
       }
       if (!mounted) return;
@@ -365,12 +366,16 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       }
     } catch (_) {
       if (!mounted) return;
-      if (switchingWeek && _weeks.hasClients) {
-        _weeks.jumpTo(
-          _party.ref == widget.party.ref ? 0 : _weeks.position.maxScrollExtent,
-        );
+      if (switching) {
+        if (_weekly && _weeks.hasClients) {
+          _weeks.jumpTo(
+            _party.ref == widget.party.ref
+                ? 0
+                : _weeks.position.maxScrollExtent,
+          );
+        }
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('切换失败，已返回原场次，请重新滑动')));
+            .showSnackBar(const SnackBar(content: Text('切换失败，已保留原场次，请重试')));
       } else {
         setState(() {
           _loaded = false;
@@ -452,12 +457,15 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       input.dispose();
     }
     if (reason == null || !mounted) return;
+    setState(() => _acting = true);
     try {
       await (widget.repository as SecureTogetherPlayRepository)
           .requestSeatChange(_party.ref, choice, reason, const Uuid().v4());
       if (mounted) await _load();
     } catch (_) {
       if (mounted) setState(() => _error = '调座申请未提交成功，请重试');
+    } finally {
+      if (mounted) setState(() => _acting = false);
     }
   }
 
@@ -824,6 +832,55 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
   );
 
+  Widget _sessionPicker() {
+    final sessions = [
+      (ref: _party.ref, startsAt: _party.startsAt),
+      ..._party.sessions,
+    ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    String label(DateTime date) =>
+        '${date.year}年 ${togetherActivityDateLabel(date)}  '
+        '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '选择场次 · 共${sessions.length}场',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        DropdownButton<String>(
+          key: const ValueKey('together-session-picker'),
+          value: _party.ref,
+          isExpanded: true,
+          menuMaxHeight: 336,
+          dropdownColor: const Color(0xff2b2826),
+          items: [
+            for (final session in sessions)
+              DropdownMenuItem(
+                value: session.ref,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label(session.startsAt),
+                    style: TextStyle(
+                      color: session.ref == _party.ref
+                          ? legacyGold
+                          : Colors.white,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+          onChanged: _loading || _acting
+              ? null
+              : (ref) {
+                  if (ref != null && ref != _party.ref) _load(ref);
+                },
+        ),
+      ],
+    );
+  }
+
   Widget _activityCard(BuildContext context) {
     final reviewRegistered = _reviewRegisteredWeeks.contains(_reviewWeek);
     final card = TogetherAvailableRow(
@@ -846,7 +903,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
           ? fridayInvitationReviewLabel(_reviewWeek)
           : _party.hasEnded
           ? '已结束'
-          : _weekly
+          : _weekly || _party.sessions.isNotEmpty
           ? togetherActivityDateLabel(_party.startsAt)
           : _party.cardKicker ?? togetherActivityDateLabel(_party.startsAt),
       actionLabel: _invitationReview
@@ -1092,32 +1149,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (!_invitationReview &&
-                                  !_weekly &&
-                                  _party.sessions.isNotEmpty) ...[
-                                const Text(
-                                  '其他场次',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Wrap(
-                                  spacing: 8,
-                                  children: [
-                                    for (final session in _party.sessions)
-                                      ActionChip(
-                                        label: Text(
-                                          '${togetherActivityDateLabel(session.startsAt)} ${session.startsAt.hour.toString().padLeft(2, '0')}:${session.startsAt.minute.toString().padLeft(2, '0')}',
-                                        ),
-                                        onPressed: () =>
-                                            openInvitedTogetherActivity(
-                                              context,
-                                              session.ref,
-                                            ),
-                                      ),
-                                  ],
-                                ),
+                              if (!_weekly && _party.sessions.isNotEmpty) ...[
+                                _sessionPicker(),
                                 const SizedBox(height: 16),
                               ],
                               if (!_invitationReview &&
@@ -1280,19 +1313,23 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   widget.repository
                                       is TogetherRemovalRepository)
                                 TextButton(
-                                  onPressed: () async {
-                                    await Navigator.of(context).push<void>(
-                                      MaterialPageRoute(
-                                        builder: (_) => TogetherRemovalPage(
-                                          partyRef: _party.ref,
-                                          repository:
-                                              widget.repository
-                                                  as TogetherRemovalRepository,
-                                        ),
-                                      ),
-                                    );
-                                    if (mounted) await _load();
-                                  },
+                                  onPressed: _loading || _acting
+                                      ? null
+                                      : () async {
+                                          await Navigator.of(
+                                            context,
+                                          ).push<void>(
+                                            MaterialPageRoute(
+                                              builder: (_) => TogetherRemovalPage(
+                                                partyRef: _party.ref,
+                                                repository:
+                                                    widget.repository
+                                                        as TogetherRemovalRepository,
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted) await _load();
+                                        },
                                   child: const Text('查看本场参加者'),
                                 ),
                               const SizedBox(height: 26),

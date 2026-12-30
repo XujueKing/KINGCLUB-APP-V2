@@ -66,6 +66,8 @@ class TogetherPartyCreatePage extends StatefulWidget {
       _TogetherPartyCreatePageState();
 }
 
+enum _Frequency { once, daily, friday }
+
 class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   Future<List<TogetherPackage>> Function(String)? get _loadPackages =>
       widget.loadPackages ?? widget.publication?.packages;
@@ -97,6 +99,8 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       _femaleSeats = TextEditingController(text: '3');
   bool get _usesGenderPricing => _genderRatio || _fee == TogetherFeeMode.menPay;
   DateTime? _start, _end, _fridayStart;
+  int _dailyCount = 1;
+  bool get _daily => _dailyCount > 1;
   DateTime? get _activeStart => _fridayStart ?? _start;
   DateTime? get _activeEnd =>
       _fridayStart?.add(TogetherPartySchedule.fridayDuration) ?? _end;
@@ -153,6 +157,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         oldWidget.stores != widget.stores) {
       _refreshedLibrary = null;
       _fridayStart = null;
+      _dailyCount = 1;
       _store = null;
       _package = null;
       _table = null;
@@ -732,6 +737,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     final draft = TogetherPartyDraft(
       official: _official,
       weeklyFriday: _fridayStart != null,
+      dailyCount: _dailyCount,
       contractRef: widget.contractRef,
       schedule: _schedule,
       allowCoins: _fee != TogetherFeeMode.hostTreat && _allowCoins,
@@ -1368,6 +1374,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
             _plan = title;
             _fee = mode;
             if (mode != TogetherFeeMode.aa) _fridayStart = null;
+            if (mode == TogetherFeeMode.hostTreat) _dailyCount = 1;
             _error = null;
           }),
           child: Padding(
@@ -1441,28 +1448,52 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         ),
       );
 
+  String _timeText(DateTime? time) {
+    if (time != null) return reservationDate(time);
+    return _daily
+        ? reservationText(
+            context,
+            '选择日期时间|Select date and time|選擇日期時間|เลือกวันและเวลา',
+          )
+        : '选择日期时间';
+  }
+
   Widget _frequency() {
     final now = DateTime.now();
     final slots = widget.fridayStartsAt.where((t) => t.isAfter(now)).toList();
-    if (slots.isEmpty && _fridayStart == null) return const SizedBox.shrink();
+    final selected = _fridayStart != null
+        ? _Frequency.friday
+        : _daily
+        ? _Frequency.daily
+        : _Frequency.once;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CupertinoSlidingSegmentedControl<bool>(
-            groupValue: _fridayStart != null,
+          CupertinoSlidingSegmentedControl<_Frequency>(
+            groupValue: selected,
             thumbColor: const Color(0xFF534432),
             children: {
-              false: Text(reservationText(context, '单场|One-off|單場|ครั้งเดียว')),
-              true: Text(
-                reservationText(context, '每周五|Every Friday|每週五|ทุกวันศุกร์'),
+              _Frequency.once: Text(
+                reservationText(context, '单场|One-off|單場|ครั้งเดียว'),
               ),
+              _Frequency.daily: Text(
+                reservationText(context, '每日固定场|Daily|每日固定場|ทุกวัน'),
+              ),
+              if (_fee == TogetherFeeMode.aa &&
+                  (slots.isNotEmpty || _fridayStart != null))
+                _Frequency.friday: Text(
+                  reservationText(context, '每周五|Every Friday|每週五|ทุกวันศุกร์'),
+                ),
             },
-            onValueChanged: (weekly) {
-              if (weekly == null || weekly == (_fridayStart != null)) return;
+            onValueChanged: (frequency) {
+              if (frequency == null || frequency == selected) return;
               setState(() {
-                _fridayStart = weekly ? slots.firstOrNull : null;
+                _fridayStart = frequency == _Frequency.friday
+                    ? slots.firstOrNull
+                    : null;
+                _dailyCount = frequency == _Frequency.daily ? 2 : 1;
                 _error = null;
               });
             },
@@ -1731,19 +1762,58 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                   if (_step == 2)
                     _group([
                       if (_official &&
-                          _fee == TogetherFeeMode.aa &&
-                          widget.fridayStartsAt.isNotEmpty)
+                          widget.contractRef == null &&
+                          _fee != TogetherFeeMode.hostTreat)
                         _frequency(),
                       if (_fridayStart == null) ...[
+                        if (_daily)
+                          _selection(
+                            reservationText(context, '连续天数|Days|連續天數|จำนวนวัน'),
+                            reservationText(
+                              context,
+                              '$_dailyCount 天 · $_dailyCount 场|$_dailyCount days · $_dailyCount sessions|$_dailyCount 天 · $_dailyCount 場|$_dailyCount วัน · $_dailyCount รอบ',
+                            ),
+                            () => _wheel(
+                              reservationText(
+                                context,
+                                '连续天数（2 至 31 天）|Consecutive days (2–31)|連續天數（2 至 31 天）|จำนวนวันต่อเนื่อง (2–31)',
+                              ),
+                              [
+                                [
+                                  for (
+                                    var day = 2;
+                                    day <= TogetherPartyDraft.maxDailyCount;
+                                    day++
+                                  )
+                                    reservationText(
+                                      context,
+                                      '$day 天|$day days|$day 天|$day วัน',
+                                    ),
+                                ],
+                              ],
+                              [_dailyCount - 2],
+                              (v) => _dailyCount = v.first + 2,
+                            ),
+                          ),
                         _selection(
-                          '预订时间：',
-                          _start == null ? '选择日期时间' : reservationDate(_start),
+                          _daily
+                              ? reservationText(
+                                  context,
+                                  '首场开始|First start|首場開始|เริ่มรอบแรก',
+                                )
+                              : '预订时间：',
+                          _timeText(_start),
                           () => _pickTime(true),
                           accent: true,
                         ),
                         _selection(
-                          '结束时间：',
-                          _end == null ? '选择日期时间' : reservationDate(_end),
+                          _daily
+                              ? reservationText(
+                                  context,
+                                  '首场结束|First end|首場結束|จบรอบแรก',
+                                )
+                              : '结束时间：',
+                          _timeText(_end),
                           () => _pickTime(false),
                           accent: true,
                         ),
@@ -1753,7 +1823,12 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: Text(
-                                widget.contractRef == null
+                                _daily
+                                    ? reservationText(
+                                        context,
+                                        '按本机时间选择首场，每场最长 24 小时。每天按北京时间同一时段开场。|Pick the first session in local time, up to 24 hours. The time repeats daily in Beijing time.|按本機時間選擇首場，每場最長 24 小時。每天按北京時間同一時段開場。|เลือกรอบแรกตามเวลาเครื่อง สูงสุด 24 ชั่วโมงต่อรอบ เริ่มเวลาเดิมทุกวันตามเวลาปักกิ่ง',
+                                      )
+                                    : widget.contractRef == null
                                     ? '按本机时间选择，单场最长24小时'
                                     : '签约期（本机时间）· 单场最长24小时\n${reservationDate(widget.contractStartsAt)} 至 ${reservationDate(widget.contractEndsAt)}',
                                 style: const TextStyle(
@@ -1763,6 +1838,20 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                                 ),
                               ),
                             ),
+                          ),
+                        if (_daily && _start != null && _end != null)
+                          _selection(
+                            reservationText(
+                              context,
+                              '末场（北京时间）|Last session (Beijing time)|末場（北京時間）|รอบสุดท้าย (เวลาปักกิ่ง)',
+                            ),
+                            TogetherPartySchedule.beijingRange(
+                              _start!,
+                              _end!,
+                              dayOffset: _dailyCount - 1,
+                            ),
+                            null,
+                            accent: true,
                           ),
                       ],
                       _selection(
@@ -1782,6 +1871,11 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                                 ? reservationText(
                                     context,
                                     '只预留首场桌位。后续每场需在「周五排期」单独选好相同桌数，才开放报名。|Reserve tables for the first session. Select the same number of tables separately for each later session in Friday schedule to open bookings.|只預留首場桌位。後續每場需在「週五排期」單獨選好相同桌數，才開放報名。|จองโต๊ะรอบแรกก่อน เลือกจำนวนโต๊ะเท่าเดิมแยกในตารางวันศุกร์เพื่อเปิดจองแต่ละรอบถัดไป',
+                                  )
+                                : _daily
+                                ? reservationText(
+                                    context,
+                                    '每天预留相同桌台，各场独立报名、分桌和发券。任一天桌台冲突，整批不发布。|The same tables are reserved daily. Bookings, seating and tickets are separate for each date. A table conflict on any day stops the entire batch.|每天預留相同桌台，各場獨立報名、分桌和發券。任一天桌台衝突，整批不發布。|จองโต๊ะเดิมทุกวัน แยกการสมัคร การจัดโต๊ะ และบัตรเข้าร่วมตามรอบ หากโต๊ะชนกันวันใดจะไม่เผยแพร่ทั้งชุด',
                                   )
                                 : _official
                                 ? '发布时选定活动卡座／包厢及容量。顾客可自选座位或由系统随机分配，已分配后的调整需申请。'
@@ -1828,7 +1922,12 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                       ),
                       if (_official && _package != null)
                         _selection(
-                          '整场合计：',
+                          _daily
+                              ? reservationText(
+                                  context,
+                                  '每场基础消费|Base cost per session|每場基礎消費|ค่าใช้จ่ายพื้นฐานต่อรอบ',
+                                )
+                              : '整场合计：',
                           '¥${moneyAmount(_package!.baseTotalMinor * _packageCount / 100)}',
                           null,
                           accent: true,
@@ -1866,7 +1965,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                             : () => _wheel(
                                 '费用方式',
                                 [
-                                  ['AA制', '男A女免', '我请客'],
+                                  ['AA制', '男A女免', if (!_daily) '我请客'],
                                 ],
                                 [
                                   [
