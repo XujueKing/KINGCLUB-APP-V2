@@ -234,7 +234,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   late TogetherParty _party = widget.party;
   bool get _weekly => _party.weeklyFriday;
   bool get _invitationReview =>
-      _party.merchantHost && showFridayInvitationReview(_party.theme);
+      _weekly && showFridayInvitationReview(_party.theme);
   FridayInvitationReviewBookings? _reviewBookings;
   List<int> _reviewRegisteredWeeks = const [];
   int _reviewWeek = 0;
@@ -576,6 +576,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     if (party.activityCancelled) return '已取消';
     if (party.bookingStatus == 'paying') return '核对付款';
     if (party.bookingClosed) return '已截止';
+    if (party.offerUnavailable) return '暂停预订';
     if (party.bookingUnavailable) return '待定桌';
     return switch (party.actionState) {
       TogetherJoinState.available => '预定',
@@ -791,10 +792,10 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
           )
           .firstOrNull;
       if (next == null) return card;
-      final second =
+      final knownSecond =
           _loadedWeeks[next.ref] ??
-          widget.feed.where((p) => p.ref == next.ref).firstOrNull ??
-          first.scheduleAt(next);
+          widget.feed.where((p) => p.ref == next.ref).firstOrNull;
+      final second = knownSecond ?? first.scheduleAt(next);
       final onSecond = _party.ref == next.ref;
       return LayoutBuilder(
         builder: (context, constraints) {
@@ -814,7 +815,10 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                         showAction: true,
                         blurFooter: false,
                         kickerLabel: togetherActivityDateLabel(event.startsAt),
-                        actionLabel: _reserveLabel(event),
+                        actionLabel:
+                            event.ref == next.ref && knownSecond == null
+                            ? '查看'
+                            : _reserveLabel(event),
                         onAction: () {},
                       ),
                     ),
@@ -1036,7 +1040,11 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   !_party.bookingClosed &&
                                   !_party.hasAdmissionTicket &&
                                   _party.bookingStatus != 'paying') ...[
-                                const Text('门店确认桌台后开放预定'),
+                                Text(
+                                  _party.offerUnavailable
+                                      ? '本场暂时停止预订，请稍后再试'
+                                      : '门店确认桌台后开放预定',
+                                ),
                                 const SizedBox(height: 16),
                               ],
                               if (_invitationReview)

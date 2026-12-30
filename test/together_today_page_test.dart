@@ -202,6 +202,7 @@ void main() {
         posterUrl: 'assets/legacy/home/legacy_poster_party.webp',
         posterUrls: [cover],
       );
+      expect(party.weeklyFriday, isFalse);
       final invite = TogetherActivityInvite.fromParty(party);
       expect(invite.artwork, party.detailPosters.first);
       await tester.pumpWidget(
@@ -352,7 +353,7 @@ void main() {
           '{"account":{"userAccount":"friday-review-test"}}',
     });
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
-    final party = old.fixture(theme: '99元周五卡颜派对');
+    final party = old.fixture(theme: '99元周五卡颜派对', weeklyFriday: true);
     await tester.pumpWidget(
       MaterialApp(
         theme: KingTheme.dark,
@@ -640,6 +641,28 @@ void main() {
     },
   );
 
+  testWidgets('paused offer is distinct from an unplanned table', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final feed = Feed();
+    feed.sessions['future'] = old.fixture(
+      ref: 'future',
+      year: 2099,
+      weeklyFriday: true,
+      scheduleOnly: true,
+      bookingUnavailable: true,
+      offerUnavailable: true,
+    );
+    await mount(tester, feed);
+    await tester.tap(find.text('查看'));
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, '暂停预订');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.text('本场暂时停止预订，请稍后再试'), findsOneWidget);
+    expect(find.text('待定桌'), findsNothing);
+  });
+
   testWidgets(
     'unconfirmed Friday stays readable and can switch to a paying order',
     (tester) async {
@@ -648,6 +671,7 @@ void main() {
       feed.sessions['future'] = old.fixture(
         ref: 'future',
         theme: fridayInvitationReviewTitle,
+        weeklyFriday: true,
         year: 2099,
         scheduleOnly: true,
         bookingUnavailable: true,
@@ -658,6 +682,7 @@ void main() {
       feed.sessions['published-next'] = old.fixture(
         ref: 'published-next',
         theme: fridayInvitationReviewTitle,
+        weeklyFriday: true,
         year: 2099,
         day: 9,
         bookingStatus: 'paying',
@@ -695,6 +720,7 @@ void main() {
         ref: 'day$day',
         day: day,
         theme: title,
+        weeklyFriday: true,
         cardKicker: '周五',
         description: '场次$day',
         bookingUnavailable: day == 9,

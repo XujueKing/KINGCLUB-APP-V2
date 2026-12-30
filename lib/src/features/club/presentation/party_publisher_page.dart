@@ -96,6 +96,7 @@ class _PartyPublisherState extends State<PartyPublisherPage> {
       contractRef: widget.contractRef,
       contractStartsAt: data.contractStartsAt,
       contractEndsAt: data.contractEndsAt,
+      fridayStartsAt: data.fridayStartsAt,
       initialStore: data.store,
       initialTable: widget.contractRef == null ? null : data.tablesList.single,
       stores: data,

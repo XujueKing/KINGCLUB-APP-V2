@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../data/secure_together_publication.dart';
 import '../data/together_party_draft.dart';
+import 'friday_schedule_page.dart';
 import 'legacy_club_components.dart';
 import 'reservation_components.dart';
 import 'together_activity_page.dart' show openInvitedTogetherActivity;
@@ -106,6 +107,9 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
     final q = _quote;
     final draft = widget.draft;
     final ref = _publishedRef;
+    String displayTime(DateTime date) => draft.weeklyFriday
+        ? TogetherPartySchedule.beijingTime(date)
+        : reservationDate(date);
     return PopScope<String>(
       canPop: !_busy && ref == null,
       onPopInvokedWithResult: (popped, _) {
@@ -139,8 +143,19 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
               reservationPanel(
                 Column(
                   children: [
-                    reservationRow('开始时间', reservationDate(draft.startsAt)),
-                    reservationRow('结束时间', reservationDate(draft.endsAt)),
+                    if (draft.weeklyFriday)
+                      reservationRow(
+                        reservationText(
+                          context,
+                          '活动排期|Schedule|活動排期|ตารางกิจกรรม',
+                        ),
+                        reservationText(
+                          context,
+                          '每周五 · 北京时间|Every Friday · Beijing time|每週五 · 北京時間|ทุกวันศุกร์ · เวลาปักกิ่ง',
+                        ),
+                      ),
+                    reservationRow('开始时间', displayTime(draft.startsAt)),
+                    reservationRow('结束时间', displayTime(draft.endsAt)),
                     reservationRow('地点', draft.place),
                     reservationRow(
                       draft.official ? '预留位置' : '签约位置',
@@ -164,7 +179,7 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                     if (ref == null && q != null)
                       reservationRow(
                         '报价有效至',
-                        '${reservationDate(q.expiresAt)}:${q.expiresAt.second.toString().padLeft(2, '0')}',
+                        '${displayTime(q.expiresAt)}:${q.expiresAt.second.toString().padLeft(2, '0')}',
                       ),
                   ],
                 ),
@@ -180,6 +195,24 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                 '查看活动',
                 () => openInvitedTogetherActivity(context, ref),
               ),
+              if (draft.weeklyFriday) ...[
+                const SizedBox(height: 12),
+                reservationButton(
+                  reservationText(
+                    context,
+                    '管理周五排期|Manage Friday schedule|管理週五排期|จัดการตารางวันศุกร์',
+                  ),
+                  () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => FridaySchedulePage(
+                        storeRef: draft.storeRef,
+                        storeName: draft.store.name,
+                      ),
+                    ),
+                  ),
+                  outline: true,
+                ),
+              ],
               const SizedBox(height: 12),
               reservationButton(
                 '完成',
@@ -214,7 +247,12 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  draft.backedPublication
+                  draft.weeklyFriday
+                      ? reservationText(
+                          context,
+                          '首场已选 ${draft.packageCount} 桌。后续每场需在「周五排期」独立预选 ${draft.packageCount} 桌后开放报名。周四 12:00（北京时间）统一配桌，后续报名自动补位。|First session: ${draft.packageCount} tables selected. In Friday schedule, select ${draft.packageCount} tables for each later session to open bookings. Seats are assigned Thursday at 12:00 Beijing time. Later bookings fill open seats automatically.|首場已選 ${draft.packageCount} 桌。後續每場需在「週五排期」獨立預選 ${draft.packageCount} 桌後開放報名。週四 12:00（北京時間）統一配桌，後續報名自動補位。|รอบแรกเลือกไว้ ${draft.packageCount} โต๊ะ แต่ละรอบถัดไปต้องเลือก ${draft.packageCount} โต๊ะในตารางวันศุกร์ก่อนเปิดจอง จัดโต๊ะวันพฤหัสบดี 12:00 น. เวลาปักกิ่ง การจองภายหลังเติมที่ว่างอัตโนมัติ',
+                        )
+                      : draft.backedPublication
                       ? draft.contractRef == null
                             ? '本店官方活动预留真实位置，购买前不公开编号。'
                             : '按本人合同编号发布，参加者购买前可查看位置和已加入人数。'
@@ -222,9 +260,14 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                   style: const TextStyle(color: legacyGold, height: 1.6),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  '活动至少提前48小时取消；发起人取消按整场总费用承担20%违约金。',
-                  style: TextStyle(color: legacyGold, height: 1.6),
+                Text(
+                  draft.weeklyFriday
+                      ? reservationText(
+                          context,
+                          '实付 1 至 9 人且符合取消条件时，开场前可在「周五排期」取消。未操作则照常开场。|With 1–9 paid guests, eligible sessions may be cancelled in Friday schedule before the start. Otherwise they run as scheduled.|實付 1 至 9 人且符合取消條件時，開場前可在「週五排期」取消。未操作則照常開場。|เมื่อมีผู้ชำระแล้ว 1–9 คนและเข้าเงื่อนไข สามารถยกเลิกในตารางวันศุกร์ก่อนเริ่มได้ หากไม่ดำเนินการจะจัดตามกำหนด',
+                        )
+                      : '活动至少提前48小时取消；发起人取消按整场总费用承担20%违约金。',
+                  style: const TextStyle(color: legacyGold, height: 1.6),
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,

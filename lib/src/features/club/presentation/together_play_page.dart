@@ -878,7 +878,9 @@ class TogetherAvailableRow extends StatelessWidget {
               children: [
                 Text(
                   kickerLabel ??
-                      (!expanded && showFridayInvitationReview(party.theme)
+                      (!expanded &&
+                              party.weeklyFriday &&
+                              showFridayInvitationReview(party.theme)
                           ? '进行中 · 演示'
                           : !expanded && party.hasEnded
                           ? '已结束'

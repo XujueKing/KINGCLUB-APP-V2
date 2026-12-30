@@ -93,6 +93,7 @@ class TogetherParty {
     this.activityEnded = false,
     this.scheduleOnly = false,
     this.bookingUnavailable = false,
+    this.offerUnavailable = false,
     this._weeklyFriday,
     this.showAfterEnd = false,
     this.activityCancelled = false,
@@ -146,11 +147,11 @@ class TogetherParty {
   final bool activityEnded;
   final bool scheduleOnly;
   final bool bookingUnavailable;
+  final bool offerUnavailable;
   bool get bookingOpen => !bookingUnavailable && !bookingClosed;
   final bool showAfterEnd;
   final bool? _weeklyFriday;
-  bool get weeklyFriday =>
-      merchantHost && (_weeklyFriday ?? theme.trim() == '99元周五卡颜派对');
+  bool get weeklyFriday => merchantHost && _weeklyFriday == true;
 
   // startsAt stores venue wall-clock time even on a phone in another zone.
   bool get bookingClosed =>
@@ -296,6 +297,7 @@ class TogetherParty {
     activityEnded: activityEnded,
     weeklyFriday: weeklyFriday,
     bookingUnavailable: bookingUnavailable,
+    offerUnavailable: offerUnavailable,
     showAfterEnd: showAfterEnd,
     activityCancelled: activityCancelled,
     description: description,

@@ -121,6 +121,7 @@ void main() {
       );
       await t.tap(find.text('A01'));
       await t.pump();
+      expect(find.textContaining('1/30 桌'), findsOneWidget);
       final save = find.widgetWithText(FilledButton, '保存桌台');
       expect(t.widget<FilledButton>(save).onPressed, isNull);
       await t.tap(find.text('加载更多桌台'));
@@ -150,6 +151,124 @@ void main() {
   );
 
   testWidgets(
+    'Friday package requires both the exact table count and enough seats',
+    (t) async {
+      final calls = <Map<String, dynamic>>[];
+      await mount(
+        t,
+        FridaySchedulePage(
+          storeRef: 'store',
+          storeName: 'KING CLUB',
+          call: (p) async {
+            calls.add(p);
+            return {
+              'tables': [
+                {'ref': 'a', 'name': 'A01', 'capacity': 10},
+                {'ref': 'c', 'name': 'C03', 'capacity': 4},
+                {'ref': 'd', 'name': 'D04', 'capacity': 3},
+              ],
+              'slots': [
+                {
+                  ...friday,
+                  'canConfigure': true,
+                  'offerUnavailable': 0,
+                  'requiredTableCount': 2,
+                  'bookingUnavailable': p['action'] == 'friday',
+                  if (p['tableRefs'] != null) 'tableRefs': p['tableRefs'],
+                },
+              ],
+            };
+          },
+        ),
+        size: const Size(320, 568),
+      );
+      expect(find.text('套餐须选 2 桌'), findsOneWidget);
+      await t.ensureVisible(find.text('选择桌台'));
+      await t.tap(find.text('选择桌台'));
+      await t.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, '保存桌台');
+      Future<void> toggle(String name) async {
+        await t.ensureVisible(find.text(name));
+        await t.tap(find.text(name));
+        await t.pump();
+      }
+
+      await toggle('A01');
+      expect(find.textContaining('1/2 桌'), findsOneWidget);
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await toggle('A01');
+      await toggle('C03');
+      await toggle('D04');
+      expect(find.textContaining('7/10 座'), findsOneWidget);
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      expect(
+        t
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, 'A01'),
+            )
+            .onChanged,
+        isNull,
+      );
+      await toggle('D04');
+      await toggle('A01');
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(calls.last['tableRefs'], ['c', 'a']);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Friday retirement confirms the series reference and refreshes the schedule',
+    (t) async {
+      final calls = <Map<String, dynamic>>[];
+      await mount(
+        t,
+        FridaySchedulePage(
+          storeRef: 'store',
+          storeName: 'KING CLUB',
+          call: (p) async {
+            calls.add(p);
+            final retired = p['action'] == 'retireFriday';
+            return {
+              'storeRef': 'store',
+              'retireTemplateRef': retired ? '' : 'series',
+              'tables': [],
+              'slots': [
+                if (!retired) {...friday, 'offerUnavailable': 1},
+              ],
+            };
+          },
+        ),
+        size: const Size(320, 640),
+      );
+      final end = find.text('结束失效系列');
+      await t.ensureVisible(end);
+      await t.tap(end);
+      await t.pumpAndSettle();
+      expect(find.textContaining('释放未使用的桌位'), findsOneWidget);
+      expect(find.textContaining('已完成的订单和退款不受影响'), findsOneWidget);
+      expect(find.textContaining('重新选择套餐和桌台'), findsOneWidget);
+      await t.tap(find.text('保留系列'));
+      await t.pumpAndSettle();
+      expect(calls, hasLength(1));
+      await t.tap(end);
+      await t.pumpAndSettle();
+      await t.tap(find.text('确认结束'));
+      await t.pumpAndSettle();
+      expect(calls, hasLength(2));
+      expect(calls.last, {
+        'storeRef': 'store',
+        'partyRef': 'series',
+        'action': 'retireFriday',
+      });
+      expect(end, findsNothing);
+      expect(find.text('本店暂无周五排期'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Friday cancellation requires a second tap and a confirmed refund result',
     (t) async {
       final calls = <Map<String, dynamic>>[];
@@ -172,6 +291,8 @@ void main() {
                   ...friday,
                   'tableRefs': ['a'],
                   'paidCount': 9,
+                  'offerUnavailable': 1,
+                  'bookingUnavailable': true,
                   'canConfirm': calls.length == 1,
                   'confirmed': calls.length > 1,
                   'canCancel': status == null,
@@ -183,10 +304,15 @@ void main() {
         ),
       );
       expect(find.textContaining('不操作也照常开场'), findsOneWidget);
+      expect(find.textContaining('核对套餐和发布身份'), findsOneWidget);
+      expect(find.text('结束失效系列'), findsNothing);
+      expect(find.textContaining('桌台待定'), findsNothing);
       expect(find.text('选择桌台'), findsNothing);
+      await t.ensureVisible(find.text('确认开场'));
       await t.tap(find.text('确认开场'));
       await t.pumpAndSettle();
       expect(find.text('已确认开场'), findsOneWidget);
+      await t.ensureVisible(find.text('取消本场'));
       await t.tap(find.text('取消本场'));
       await t.pumpAndSettle();
       await t.tap(find.text('保留场次'));
@@ -207,6 +333,7 @@ void main() {
         'action': 'cancelFriday',
       });
       expect(find.text('已取消 · 退款处理中'), findsOneWidget);
+      expect(find.textContaining('核对套餐和发布身份'), findsNothing);
       expect(find.text('已确认开场'), findsNothing);
       expect(find.textContaining('退回完成'), findsNothing);
       status = 'review';

@@ -71,6 +71,96 @@ void main() {
         'endsAt': '2030-02-01T00:00:00Z',
       },
   };
+  test(
+    'only enabled official workspaces offer the returned Friday dates',
+    () async {
+      final result = projection('official')
+        ..['fridayStartsAt'] = ['2030-01-04T12:00:00.000Z'];
+      final service = SecureTogetherPublication(
+        readSession: () async => session,
+        request: (_, _, _) async => {'result': result},
+      );
+      Future<List<DateTime>> slots() async => (await service.workspace(
+        storeRef: 'store-test',
+        publisherType: 'official',
+      )).fridayStartsAt;
+      expect(await slots(), isEmpty);
+      result['canStartWeeklyFriday'] = 1;
+      expect(await slots(), [DateTime.utc(2030, 1, 4, 12)]);
+      result.addAll(projection('collaborator'));
+      final partner = await service.workspace(
+        storeRef: 'store-test',
+        publisherType: 'collaborator',
+        contractRef: 'contract-test',
+      );
+      expect(partner.canStartWeeklyFriday, isFalse);
+    },
+  );
+
+  testWidgets(
+    'official AA starts as a single event and keeps its dates when toggled back',
+    (t) async {
+      final service = SecureTogetherPublication(
+        readSession: () async => session,
+        request: (_, _, _) async => {
+          'result': {
+            ...projection('official'),
+            'canStartWeeklyFriday': true,
+            'fridayStartsAt': [
+              '2030-01-04T12:00:00.000Z',
+              '2030-01-11T12:00:00.000Z',
+            ],
+          },
+        },
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: PartyPublisherPage(
+            storeRef: 'store-test',
+            publication: service,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final target = find.text(label).first;
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await tap('下一步');
+      await tap('AA组局');
+      await t.enterText(find.widgetWithText(TextField, '活动主题'), '活动');
+      await t.enterText(find.widgetWithText(TextField, '欢迎语'), '欢迎');
+      await tap('下一步');
+      expect(find.byType(ChoiceChip), findsNothing);
+      await tap('选择日期时间');
+      await tap('OK');
+      await tap('确定');
+      final dates = find.textContaining(RegExp(r'^\d{4}-\d\d-\d\d \d\d:\d\d$'));
+      final single = t.widgetList<Text>(dates).map((t) => t.data).toList();
+      expect(single, hasLength(2));
+      await tap('Every Friday');
+      expect(dates, findsNothing);
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      await tap('2030-01-11');
+      expect(
+        t
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '2030-01-11'))
+            .selected,
+        isTrue,
+      );
+      await tap('One-off');
+      expect(t.widgetList<Text>(dates).map((t) => t.data), single);
+      await tap('上一步');
+      await tap('男A女免');
+      await tap('下一步');
+      expect(find.text('Every Friday'), findsNothing);
+    },
+  );
+
   testWidgets(
     'upload and refresh update only approved artwork and keep the draft',
     (t) async {

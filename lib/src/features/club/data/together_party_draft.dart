@@ -32,6 +32,20 @@ class TogetherPartySchedule {
   const TogetherPartySchedule({this.contractStartsAt, this.contractEndsAt});
 
   final DateTime? contractStartsAt, contractEndsAt;
+  static const fridayDuration = Duration(hours: 6);
+
+  static String beijingTime(DateTime instant) => instant
+      .toUtc()
+      .add(const Duration(hours: 8))
+      .toIso8601String()
+      .substring(0, 16)
+      .replaceFirst('T', ' ');
+
+  static bool isFridayStart(DateTime instant) {
+    final utc = instant.toUtc();
+    return utc.weekday == DateTime.friday &&
+        utc == DateTime.utc(utc.year, utc.month, utc.day, 12);
+  }
 
   DateTime latestEnd(DateTime start) {
     final limit = start.add(const Duration(hours: 24));
@@ -71,6 +85,7 @@ class TogetherPartyDraft {
     required this.poster,
     this.additionalPosters = const [],
     this.official = false,
+    this.weeklyFriday = false,
     this.contractRef,
     this.schedule = const TogetherPartySchedule(),
     this.allowCoins = false,
@@ -84,7 +99,7 @@ class TogetherPartyDraft {
   });
   final String theme, cityCode, place, description;
   final TogetherStore store;
-  final bool official, allowCoins;
+  final bool official, allowCoins, weeklyFriday;
   final String? contractRef;
   final TogetherPartySchedule schedule;
   bool get backedPublication => official || contractRef != null;
@@ -137,6 +152,15 @@ class TogetherPartyDraft {
     }
     final timeError = schedule.validate(startsAt, endsAt, now);
     if (timeError != null) return timeError;
+    if (weeklyFriday &&
+        (!official ||
+            contractRef != null ||
+            feeMode != TogetherFeeMode.aa ||
+            !TogetherPartySchedule.isFridayStart(startsAt) ||
+            endsAt.difference(startsAt) !=
+                TogetherPartySchedule.fridayDuration)) {
+      return '请重新选择商家 AA 活动的周五首场';
+    }
     if (capacity < 2) return '总人数至少为2人';
     if (maleSeats != null ||
         femaleSeats != null ||

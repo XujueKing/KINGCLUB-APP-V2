@@ -210,6 +210,24 @@ class SecureTogetherPublication {
       end = DateTime.tryParse('${contract['endsAt']}');
       if (start == null || end == null || !end.isAfter(start)) _invalid();
     }
+    final fridays = <DateTime>[];
+    final starts = result['fridayStartsAt'];
+    if (publisherType == 'official' &&
+        (result['canStartWeeklyFriday'] == true ||
+            result['canStartWeeklyFriday'] == 1) &&
+        starts is List) {
+      final now = DateTime.now();
+      for (final value in starts) {
+        final slot = DateTime.tryParse('$value');
+        if (slot != null &&
+            slot.isUtc &&
+            slot.isAfter(now) &&
+            TogetherPartySchedule.isFridayStart(slot)) {
+          fridays.add(slot);
+        }
+      }
+      fridays.sort();
+    }
     return PartyPublisherWorkspace(
       store: store,
       cityName: st['cityName'],
@@ -218,6 +236,7 @@ class SecureTogetherPublication {
       artwork: artwork,
       contractStartsAt: start,
       contractEndsAt: end,
+      fridayStartsAt: fridays.take(2).toList(),
     );
   }
 
@@ -429,6 +448,7 @@ class SecureTogetherPublication {
           'requestRef': requestRef,
           'cityCode': draft.cityCode,
           'allowCoins': draft.allowCoins,
+          if (draft.weeklyFriday) 'weeklyFriday': true,
           'publisherType': draft.contractRef != null
               ? 'collaborator'
               : draft.official

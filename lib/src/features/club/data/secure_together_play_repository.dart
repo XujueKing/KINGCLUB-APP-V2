@@ -307,6 +307,7 @@ class SecureTogetherPlayRepository
       weeklyFriday: r['weeklyFriday'] as bool?,
       scheduleOnly: r['scheduleOnly'] == true,
       bookingUnavailable: r['bookingUnavailable'] == true,
+      offerUnavailable: r['offerUnavailable'] == true,
       showAfterEnd: r['showAfterEnd'] == true,
       cityCode: _ref(r['cityCode']),
       cityName: '',

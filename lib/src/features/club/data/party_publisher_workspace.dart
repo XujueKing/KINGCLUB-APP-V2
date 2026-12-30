@@ -11,6 +11,7 @@ class PartyPublisherWorkspace implements TogetherStoreRepository {
     required this.artwork,
     this.contractStartsAt,
     this.contractEndsAt,
+    this.fridayStartsAt = const [],
   });
   final TogetherStore store;
   final String cityName;
@@ -18,6 +19,8 @@ class PartyPublisherWorkspace implements TogetherStoreRepository {
   final List<TogetherPackage> packages;
   final List<TogetherArtwork> artwork;
   final DateTime? contractStartsAt, contractEndsAt;
+  final List<DateTime> fridayStartsAt;
+  bool get canStartWeeklyFriday => fridayStartsAt.isNotEmpty;
   @override
   Future<List<TogetherStore>> list({required String cityCode}) async =>
       cityCode == store.cityCode ? [store] : [];

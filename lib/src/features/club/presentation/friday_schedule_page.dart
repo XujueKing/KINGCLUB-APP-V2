@@ -28,6 +28,16 @@ String _message(BuildContext c, Object error) => error is AuthFailure
         '未取得最新排期，请重试|Could not load schedule. Retry.|未取得最新排期，請重試|โหลดตารางไม่ได้ โปรดลองอีกครั้ง',
       );
 
+String _tableRequirement(BuildContext c, int count) => reservationText(
+  c,
+  '套餐须选 $count 桌|Select exactly $count tables for this package|套餐須選 $count 桌|แพ็กเกจนี้ต้องเลือก $count โต๊ะพอดี',
+);
+
+String _offerNotice(BuildContext c) => reservationText(
+  c,
+  '新预订已暂停。套餐可能已调整、停用，或门店发布资格有变化。请核对套餐和发布身份。|New bookings are paused. The package or store eligibility may have changed. Check the package and publishing account.|新預訂已暫停。套餐可能已調整、停用，或門店發布資格有變化。請核對套餐和發布身分。|หยุดรับจองใหม่ชั่วคราว แพ็กเกจอาจเปลี่ยนหรือหยุดขาย หรือสิทธิ์เผยแพร่ของร้านเปลี่ยนไป โปรดตรวจสอบแพ็กเกจและบัญชีผู้เผยแพร่',
+);
+
 class FridaySchedulePage extends StatefulWidget {
   const FridaySchedulePage({
     super.key,
@@ -78,46 +88,59 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
     }
   }
 
-  Future<void> _cancel(_Row slot) async {
+  Future<void> _confirmEnd({
+    required String action,
+    required String partyRef,
+    required String title,
+    required String description,
+    required String keep,
+    required String confirm,
+  }) async {
     final approved = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         scrollable: true,
-        title: Text(
-          reservationText(
-            c,
-            '确认取消本场？|Cancel this session?|確認取消本場？|ยืนยันยกเลิกรอบนี้หรือไม่',
-          ),
-        ),
-        content: Text(
-          '${widget.storeName} · ${slot['theme']}\n${_venueTime(slot)}\n\n'
-          '${reservationText(c, '取消后将按原支付方式退款，并退回已用抵扣。实际到账以退款结果为准。|Payments will be refunded to the original method and deductions restored. Check the refund status for completion.|取消後將按原支付方式退款，並退回已用抵扣。實際到帳以退款結果為準。|ระบบจะคืนเงินผ่านช่องทางเดิมและคืนสิทธิ์ที่ใช้ โปรดตรวจสอบสถานะการคืนเงิน')}',
-        ),
+        title: Text(reservationText(c, title)),
+        content: Text(description),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(reservationText(c, '保留场次|Keep session|保留場次|จัดงานต่อ')),
+            child: Text(reservationText(c, keep)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(c, true),
             style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-            child: Text(
-              reservationText(
-                c,
-                '确认取消并退款|Cancel and refund|確認取消並退款|ยกเลิกและคืนเงิน',
-              ),
-            ),
+            child: Text(reservationText(c, confirm)),
           ),
         ],
       ),
     );
     if (approved == true && mounted) {
-      await _request(
-        action: 'cancelFriday',
-        partyRef: slot['partyRef'] as String,
-      );
+      await _request(action: action, partyRef: partyRef);
     }
   }
+
+  Future<void> _cancel(_Row slot) => _confirmEnd(
+    action: 'cancelFriday',
+    partyRef: slot['partyRef'] as String,
+    title: '确认取消本场？|Cancel this session?|確認取消本場？|ยืนยันยกเลิกรอบนี้หรือไม่',
+    description:
+        '${widget.storeName} · ${slot['theme']}\n${_venueTime(slot)}\n\n'
+        '${reservationText(context, '取消后将按原支付方式退款，并退回已用抵扣。实际到账以退款结果为准。|Payments will be refunded to the original method and deductions restored. Check the refund status for completion.|取消後將按原支付方式退款，並退回已用抵扣。實際到帳以退款結果為準。|ระบบจะคืนเงินผ่านช่องทางเดิมและคืนสิทธิ์ที่ใช้ โปรดตรวจสอบสถานะการคืนเงิน')}',
+    keep: '保留场次|Keep session|保留場次|จัดงานต่อ',
+    confirm: '确认取消并退款|Cancel and refund|確認取消並退款|ยกเลิกและคืนเงิน',
+  );
+
+  Future<void> _retire(String templateRef) => _confirmEnd(
+    action: 'retireFriday',
+    partyRef: templateRef,
+    title: '确认结束失效系列？|End this inactive series?|確認結束失效系列？|ยืนยันจบชุดกิจกรรมที่หมดสิทธิ์นี้หรือไม่',
+    description:
+        '${widget.storeName}\n\n'
+        '${reservationText(context, '结束后将释放未使用的桌位。已完成的订单和退款不受影响。重新发起时需重新选择套餐和桌台。|Unused tables will be released. Completed orders and refunds are unaffected. To start a new series, select a package and tables again.|結束後將釋放未使用的桌位。已完成的訂單和退款不受影響。重新發起時需重新選擇套餐和桌台。|ระบบจะคืนโต๊ะที่ยังไม่ได้ใช้ให้ว่าง โดยไม่กระทบคำสั่งซื้อที่เสร็จสิ้นแล้วและการคืนเงิน หากจะเริ่มชุดกิจกรรมใหม่ ต้องเลือกแพ็กเกจและโต๊ะอีกครั้ง')}',
+    keep: '保留系列|Keep series|保留系列|เก็บชุดกิจกรรมไว้',
+    confirm: '确认结束|End series|確認結束|ยืนยันจบชุดกิจกรรม',
+  );
 
   Future<void> _choose(_Row slot) async {
     final result = await Navigator.of(context).push<_Row>(
@@ -191,6 +214,19 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
             ),
           for (final slot in slots)
             if (slot['cancelStatus'] == null) _session(c, slot, tables),
+          if (data?['retireTemplateRef'] case final String ref
+              when ref.trim().isNotEmpty)
+            TextButton(
+              onPressed: busy ? null : () => _retire(ref),
+              style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+              child: Text(
+                reservationText(
+                  c,
+                  '结束失效系列|End inactive series|結束失效系列|จบชุดกิจกรรมที่หมดสิทธิ์',
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
           if (slots.any((s) => s['cancelStatus'] != null)) ...[
             Text(
               reservationText(
@@ -213,6 +249,8 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
         .map((ref) => tables[ref]?['name'])
         .whereType<String>();
     final unavailable = reservationFlag(slot['bookingUnavailable']);
+    final offerUnavailable = reservationFlag(slot['offerUnavailable']);
+    final requiredTables = slot['requiredTableCount'] as int?;
     final confirmed = reservationFlag(slot['confirmed']);
     final cancelStatus = slot['cancelStatus'];
     return reservationPanel(
@@ -259,13 +297,20 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
             if (cancelStatus == 'review')
               SelectableText(slot['partyRef'] as String),
           ] else ...[
-            if (unavailable)
+            if (requiredTables != null && !offerUnavailable)
               Text(
-                reservationText(
-                  c,
-                  '桌台待定，暂不可预定|Table availability pending. Booking paused.|桌台待定，暫不可預訂|รอยืนยันโต๊ะ ยังไม่เปิดจอง',
-                ),
-                style: const TextStyle(color: Colors.orangeAccent),
+                _tableRequirement(c, requiredTables),
+                style: const TextStyle(color: Colors.white70, height: 1.5),
+              ),
+            if (offerUnavailable || unavailable)
+              Text(
+                offerUnavailable
+                    ? _offerNotice(c)
+                    : reservationText(
+                        c,
+                        '桌台待定，暂不可预定|Table availability pending. Booking paused.|桌台待定，暫不可預訂|รอยืนยันโต๊ะ ยังไม่เปิดจอง',
+                      ),
+                style: const TextStyle(color: Colors.orangeAccent, height: 1.5),
               ),
             if (reservationFlag(slot['canConfigure'])) ...[
               const SizedBox(height: 12),
@@ -339,6 +384,7 @@ class _FridayTables extends StatefulWidget {
 }
 
 class _FridayTablesState extends State<_FridayTables> {
+  late _Row currentSlot = widget.slot;
   late final tables = _tables(widget.initial);
   late final unavailable = Set<String>.from(
     widget.slot['unavailableTableRefs'],
@@ -380,6 +426,7 @@ class _FridayTablesState extends State<_FridayTables> {
         return;
       }
       setState(() {
+        currentSlot = slot;
         tables.addAll(_tables(result));
         unavailable.addAll(List<String>.from(slot['unavailableTableRefs']));
         selected.removeAll(unavailable);
@@ -400,7 +447,12 @@ class _FridayTablesState extends State<_FridayTables> {
       0,
       (n, ref) => n + (tables[ref]!['capacity'] as int),
     );
-    final capacity = widget.slot['capacity'] as int;
+    final capacity = currentSlot['capacity'] as int;
+    final requiredTables = currentSlot['requiredTableCount'] as int?;
+    final limit = requiredTables ?? 30;
+    final enoughTables = requiredTables == null
+        ? selected.isNotEmpty && selected.length <= limit
+        : selected.length == requiredTables;
     return reservationScaffold(
       c,
       title: reservationText(c, '选择桌台|Choose tables|選擇桌台|เลือกโต๊ะ'),
@@ -409,10 +461,18 @@ class _FridayTablesState extends State<_FridayTables> {
           Padding(
             padding: const EdgeInsets.all(20),
             child: Text(
-              _venueTime(widget.slot),
+              _venueTime(currentSlot),
               style: const TextStyle(color: reservationGold),
             ),
           ),
+          if (reservationFlag(currentSlot['offerUnavailable']))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                _offerNotice(c),
+                style: const TextStyle(color: Colors.orangeAccent, height: 1.5),
+              ),
+            ),
           Expanded(
             child: rows.isEmpty
                 ? Center(
@@ -455,7 +515,9 @@ class _FridayTablesState extends State<_FridayTables> {
                               : '${row['capacity']} ${reservationText(c, '座|seats|席|ที่นั่ง')}',
                         ),
                         onChanged:
-                            busy || taken || (!checked && selected.length >= 30)
+                            busy ||
+                                taken ||
+                                (!checked && selected.length >= limit)
                             ? null
                             : (v) => setState(() {
                                 v == true
@@ -477,13 +539,22 @@ class _FridayTablesState extends State<_FridayTables> {
               _message(c, error!),
               style: const TextStyle(color: Colors.redAccent),
             ),
+          if (requiredTables != null) ...[
+            Text(
+              _tableRequirement(c, requiredTables),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: reservationGold),
+            ),
+            const SizedBox(height: 4),
+          ],
           Text(
-            '${selected.length}/30 ${reservationText(c, '桌|tables|桌|โต๊ะ')}  ·  $seats/$capacity ${reservationText(c, '座|seats|席|ที่นั่ง')}',
+            '${selected.length}/$limit ${reservationText(c, '桌|tables|桌|โต๊ะ')}  ·  $seats/$capacity ${reservationText(c, '座|seats|席|ที่นั่ง')}',
+            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           reservationButton(
             reservationText(c, '保存桌台|Save tables|儲存桌台|บันทึกโต๊ะ'),
-            busy || selected.isEmpty || seats < capacity
+            busy || !enoughTables || seats < capacity
                 ? null
                 : () => _request(save: true),
           ),

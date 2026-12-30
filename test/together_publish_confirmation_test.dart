@@ -8,11 +8,12 @@ import 'package:kingclub/src/features/club/presentation/reservation_components.d
 import 'package:kingclub/src/features/club/presentation/together_publish_confirmation_page.dart';
 
 void main() {
-  for (final publisher in ['personal', 'official', 'collaborator']) {
+  for (final publisher in ['personal', 'official', 'collaborator', 'friday']) {
     testWidgets(
       'publishes with correct deposit and stable retries for $publisher',
       (tester) async {
-        final official = publisher == 'official';
+        final weekly = publisher == 'friday';
+        final official = publisher == 'official' || weekly;
         final backed = publisher != 'personal';
         final expires = DateTime.now().toUtc().add(const Duration(minutes: 10));
         final calls = <Map<String, dynamic>>[];
@@ -26,7 +27,18 @@ void main() {
           readSession: () async => session,
           request: (id, p, _) async {
             if (id == 'K261002001984') {
-              expect((p['draft'] as Map)['publisherType'], publisher);
+              final payload = p['draft'] as Map;
+              expect(
+                payload['publisherType'],
+                official ? 'official' : publisher,
+              );
+              if (weekly) {
+                expect(payload['weeklyFriday'], isTrue);
+                expect(payload['startsAt'], '2030-01-11T12:00:00.000Z');
+                expect(payload['endsAt'], '2030-01-11T18:00:00.000Z');
+              } else {
+                expect(payload.containsKey('weeklyFriday'), isFalse);
+              }
               return {
                 'result': {
                   'quoteRef': 'quote',
@@ -73,6 +85,7 @@ void main() {
         );
         final draft = TogetherPartyDraft(
           official: official,
+          weeklyFriday: weekly,
           tablePool: official ? const [table] : const [],
           contractRef: publisher == 'collaborator' ? 'contract' : null,
           table: publisher == 'collaborator' ? table : null,
@@ -80,8 +93,12 @@ void main() {
           cityCode: '430200',
           store: store,
           place: '地点',
-          startsAt: DateTime.now().add(const Duration(days: 3)),
-          endsAt: DateTime.now().add(const Duration(days: 3, hours: 4)),
+          startsAt: weekly
+              ? DateTime.utc(2030, 1, 11, 12)
+              : DateTime.now().add(const Duration(days: 3)),
+          endsAt: weekly
+              ? DateTime.utc(2030, 1, 11, 18)
+              : DateTime.now().add(const Duration(days: 3, hours: 4)),
           capacity: 10,
           feeMode: TogetherFeeMode.aa,
           priceMinor: 15000,
@@ -121,18 +138,39 @@ void main() {
         await tester.tap(find.text('发布'));
         await tester.pumpAndSettle();
         if (backed) {
-          expect(find.text(reservationDate(draft.startsAt)), findsOneWidget);
-          expect(find.text(reservationDate(draft.endsAt)), findsOneWidget);
+          expect(
+            find.text(
+              weekly ? '2030-01-11 20:00' : reservationDate(draft.startsAt),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              weekly ? '2030-01-12 02:00' : reservationDate(draft.endsAt),
+            ),
+            findsOneWidget,
+          );
           expect(find.text(official ? '预留位置' : '签约位置'), findsOneWidget);
           expect(find.text('A01'), findsOneWidget);
           expect(find.text('10 人'), findsOneWidget);
           expect(find.text('套餐 × 1'), findsOneWidget);
           expect(find.text('¥1,000.00'), findsOneWidget);
-          expect(find.textContaining(reservationDate(expires)), findsOneWidget);
+          expect(
+            find.textContaining(
+              weekly
+                  ? TogetherPartySchedule.beijingTime(expires)
+                  : reservationDate(expires),
+            ),
+            findsOneWidget,
+          );
         }
+        await tester.scrollUntilVisible(
+          find.text('男士 ¥150.00 / 位 · 女士 ¥50.00 / 位'),
+          160,
+        );
         expect(
           find.text(switch (publisher) {
-            'official' => '商家官方活动 · 无需押金',
+            'official' || 'friday' => '商家官方活动 · 无需押金',
             'collaborator' => '签约位置活动 · 无需另付押金',
             _ => '冻结 APP 余额 ¥1,000.00',
           }),
@@ -141,6 +179,10 @@ void main() {
         expect(find.text('男士 ¥150.00 / 位 · 女士 ¥50.00 / 位'), findsOneWidget);
         await tester.scrollUntilVisible(find.byType(Checkbox), 200);
         await tester.pumpAndSettle();
+        if (weekly) {
+          expect(find.textContaining('Thursday at 12:00'), findsOneWidget);
+          expect(find.textContaining('48小时'), findsNothing);
+        }
         expect(
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
@@ -161,6 +203,11 @@ void main() {
           expect(published, isNull);
           expect(find.text('发布成功'), findsOneWidget);
           expect(find.text('published-party'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text('查看活动'),
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
           expect(find.text('查看活动'), findsOneWidget);
           expect(find.byType(Checkbox), findsNothing);
           if (official) {
@@ -169,6 +216,10 @@ void main() {
               180,
               scrollable: find.byType(Scrollable).first,
             );
+            await tester.pumpAndSettle();
+            if (weekly) {
+              expect(find.text('Manage Friday schedule'), findsOneWidget);
+            }
             await tester.tap(find.text('完成'));
           } else {
             await tester.binding.handlePopRoute();

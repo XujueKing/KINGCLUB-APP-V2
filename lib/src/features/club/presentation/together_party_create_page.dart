@@ -13,7 +13,7 @@ import '../data/together_rule_summary.dart';
 import '../data/together_play.dart';
 import '../data/together_store.dart';
 import '../data/secure_together_publication.dart';
-import 'reservation_components.dart' show reservationDate;
+import 'reservation_components.dart' show reservationDate, reservationText;
 import 'together_publish_confirmation_page.dart';
 import 'together_store_picker_page.dart';
 import 'legacy_club_components.dart';
@@ -40,6 +40,7 @@ class TogetherPartyCreatePage extends StatefulWidget {
     this.contractRef,
     this.contractStartsAt,
     this.contractEndsAt,
+    this.fridayStartsAt = const [],
   }) : assert(onReview != null || publication != null),
        assert(loadLibrary != null || publication != null);
   final String cityCode, cityName;
@@ -48,6 +49,7 @@ class TogetherPartyCreatePage extends StatefulWidget {
   final bool personal;
   final String? publisherType, contractRef;
   final DateTime? contractStartsAt, contractEndsAt;
+  final List<DateTime> fridayStartsAt;
   final VoidCallback? onSelectCity;
   final TogetherStoreRepository stores;
   final Future<List<TogetherPackage>> Function(String storeRef)? loadPackages;
@@ -95,7 +97,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   bool get _usesGenderPricing =>
       _fee != TogetherFeeMode.hostTreat &&
       (_genderRatio || _fee == TogetherFeeMode.menPay);
-  DateTime? _start, _end;
+  DateTime? _start, _end, _fridayStart;
+  DateTime? get _activeStart => _fridayStart ?? _start;
+  DateTime? get _activeEnd =>
+      _fridayStart?.add(TogetherPartySchedule.fridayDuration) ?? _end;
   TogetherPartySchedule get _schedule => TogetherPartySchedule(
     contractStartsAt: widget.contractStartsAt,
     contractEndsAt: widget.contractEndsAt,
@@ -148,6 +153,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     if (oldWidget.cityCode != widget.cityCode ||
         oldWidget.stores != widget.stores) {
       _refreshedLibrary = null;
+      _fridayStart = null;
       _store = null;
       _package = null;
       _table = null;
@@ -690,8 +696,8 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     if (count == null ||
         price == null ||
         total == null ||
-        _start == null ||
-        _end == null ||
+        _activeStart == null ||
+        _activeEnd == null ||
         _background == null ||
         _poster == null) {
       setState(() => _error = '请完整填写时间、人数、费用，并选择背景和海报');
@@ -727,6 +733,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     }
     final draft = TogetherPartyDraft(
       official: _official,
+      weeklyFriday: _fridayStart != null,
       contractRef: widget.contractRef,
       schedule: _schedule,
       allowCoins: _allowCoins,
@@ -734,8 +741,8 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       cityCode: widget.cityCode,
       store: _store!,
       place: _place.text.trim(),
-      startsAt: _start!,
-      endsAt: _end!,
+      startsAt: _activeStart!,
+      endsAt: _activeEnd!,
       capacity: count,
       feeMode: _fee,
       priceMinor: price,
@@ -1146,7 +1153,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         error = '欢迎语请控制在500字以内';
       }
     } else if (_step == 2) {
-      error = _schedule.validate(_start, _end, DateTime.now());
+      error = _schedule.validate(_activeStart, _activeEnd, DateTime.now());
       if (_table == null) error ??= '请选择卡座';
       if (_package == null) error ??= '请选择活动套餐';
     } else if (_step == 3) {
@@ -1200,6 +1207,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           onTap: () => setState(() {
             _plan = title;
             _fee = mode;
+            if (mode != TogetherFeeMode.aa) _fridayStart = null;
             _error = null;
           }),
           child: Padding(
@@ -1272,6 +1280,63 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           ),
         ),
       );
+
+  Widget _frequency() {
+    final now = DateTime.now();
+    final slots = widget.fridayStartsAt.where((t) => t.isAfter(now)).toList();
+    if (slots.isEmpty && _fridayStart == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CupertinoSlidingSegmentedControl<bool>(
+            groupValue: _fridayStart != null,
+            thumbColor: const Color(0xFF534432),
+            children: {
+              false: Text(reservationText(context, '单场|One-off|單場|ครั้งเดียว')),
+              true: Text(
+                reservationText(context, '每周五|Every Friday|每週五|ทุกวันศุกร์'),
+              ),
+            },
+            onValueChanged: (weekly) {
+              if (weekly == null || weekly == (_fridayStart != null)) return;
+              setState(() {
+                _fridayStart = weekly ? slots.firstOrNull : null;
+                _error = null;
+              });
+            },
+          ),
+          if (_fridayStart != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              reservationText(
+                context,
+                '首场日期 · 北京时间 20:00 至次日 02:00|First Friday · 20:00 to 02:00 next day, Beijing time|首場日期 · 北京時間 20:00 至次日 02:00|วันแรก · 20:00 ถึง 02:00 วันถัดไป ตามเวลาปักกิ่ง',
+              ),
+              style: const TextStyle(color: legacyGold),
+            ),
+            Wrap(
+              spacing: 10,
+              children: [
+                for (final slot in slots)
+                  ChoiceChip(
+                    label: Text(
+                      TogetherPartySchedule.beijingTime(slot).substring(0, 10),
+                    ),
+                    selected: slot == _fridayStart,
+                    onSelected: (_) => setState(() {
+                      _fridayStart = slot;
+                      _error = null;
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _personalPage() => PopScope(
     canPop: _step == 0,
@@ -1485,35 +1550,41 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                   ],
                   if (_step == 2)
                     _group([
-                      _selection(
-                        '预订时间：',
-                        _start == null ? '选择日期时间' : reservationDate(_start),
-                        () => _pickTime(true),
-                        accent: true,
-                      ),
-                      _selection(
-                        '结束时间：',
-                        _end == null ? '选择日期时间' : reservationDate(_end),
-                        () => _pickTime(false),
-                        accent: true,
-                      ),
-                      if (widget.publisherType != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              widget.contractRef == null
-                                  ? '按本机时间选择，单场最长24小时'
-                                  : '签约期（本机时间）· 单场最长24小时\n${reservationDate(widget.contractStartsAt)} 至 ${reservationDate(widget.contractEndsAt)}',
-                              style: const TextStyle(
-                                color: Colors.white54,
-                                fontSize: 13,
-                                height: 1.5,
+                      if (_official &&
+                          _fee == TogetherFeeMode.aa &&
+                          widget.fridayStartsAt.isNotEmpty)
+                        _frequency(),
+                      if (_fridayStart == null) ...[
+                        _selection(
+                          '预订时间：',
+                          _start == null ? '选择日期时间' : reservationDate(_start),
+                          () => _pickTime(true),
+                          accent: true,
+                        ),
+                        _selection(
+                          '结束时间：',
+                          _end == null ? '选择日期时间' : reservationDate(_end),
+                          () => _pickTime(false),
+                          accent: true,
+                        ),
+                        if (widget.publisherType != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                widget.contractRef == null
+                                    ? '按本机时间选择，单场最长24小时'
+                                    : '签约期（本机时间）· 单场最长24小时\n${reservationDate(widget.contractStartsAt)} 至 ${reservationDate(widget.contractEndsAt)}',
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 13,
+                                  height: 1.5,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                      ],
                       _selection(
                         _official ? '预留位置：' : '签约位置：',
                         _official && _tablePool.isNotEmpty
@@ -1527,7 +1598,12 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(28, 6, 28, 10),
                           child: Text(
-                            _official
+                            _fridayStart != null
+                                ? reservationText(
+                                    context,
+                                    '只预留首场桌位。后续每场需在「周五排期」单独选好相同桌数，才开放报名。|Reserve tables for the first session. Select the same number of tables separately for each later session in Friday schedule to open bookings.|只預留首場桌位。後續每場需在「週五排期」單獨選好相同桌數，才開放報名。|จองโต๊ะรอบแรกก่อน เลือกจำนวนโต๊ะเท่าเดิมแยกในตารางวันศุกร์เพื่อเปิดจองแต่ละรอบถัดไป',
+                                  )
+                                : _official
                                 ? '发布时选定活动卡座／包厢及容量。顾客可自选座位或由系统随机分配，已分配后的调整需申请。'
                                 : '使用本人按月签约的位置，编号及已加入人数对顾客公开。',
                             style: const TextStyle(
@@ -1600,24 +1676,26 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                           TogetherFeeMode.menPay => '男A女免',
                           TogetherFeeMode.hostTreat => '我请客',
                         },
-                        () => _wheel(
-                          '费用方式',
-                          [
-                            ['AA制', '男A女免', '我请客'],
-                          ],
-                          [
-                            [
-                              TogetherFeeMode.aa,
-                              TogetherFeeMode.menPay,
-                              TogetherFeeMode.hostTreat,
-                            ].indexOf(_fee),
-                          ],
-                          (v) => _fee = [
-                            TogetherFeeMode.aa,
-                            TogetherFeeMode.menPay,
-                            TogetherFeeMode.hostTreat,
-                          ][v[0]],
-                        ),
+                        _fridayStart != null
+                            ? null
+                            : () => _wheel(
+                                '费用方式',
+                                [
+                                  ['AA制', '男A女免', '我请客'],
+                                ],
+                                [
+                                  [
+                                    TogetherFeeMode.aa,
+                                    TogetherFeeMode.menPay,
+                                    TogetherFeeMode.hostTreat,
+                                  ].indexOf(_fee),
+                                ],
+                                (v) => _fee = [
+                                  TogetherFeeMode.aa,
+                                  TogetherFeeMode.menPay,
+                                  TogetherFeeMode.hostTreat,
+                                ][v[0]],
+                              ),
                       ),
                       if (_fee != TogetherFeeMode.hostTreat) ...[
                         _toggle('设置男女配比', '按人数分摊套餐', _usesGenderPricing, (v) {
