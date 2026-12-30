@@ -108,6 +108,61 @@ void main() {
       await expectLater(repo.feed(view: TogetherFeedView.recommendations,cityCode:'430200'), throwsA(anything));
     }
   });
+  test('member feeds preserve service receipts and older records', () async {
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => session,
+      request: (id, params, _) async {
+        expect(id, 'K261004001985');
+        return {
+          'result': {
+            'view': params['view'],
+            'items': [
+              {
+                ...row('returned'),
+                'myBookingStatus': 'refunded',
+                'myReceipt': {
+                  'method': 'wechat',
+                  'paidAt': '2026-10-03T01:02:03.000Z',
+                  'paidCents': '4521',
+                  'couponName': '活动券',
+                  'couponDiscountCents': '400',
+                  'coins': '32',
+                  'coinDiscountCents': '79',
+                  'refundStatus': 'refunded',
+                  'refundCents': '4021',
+                  'returnedCoins': '30',
+                  'couponRestored': true,
+                  'compensationCents': '500',
+                  'refundRef': 'refund-1',
+                },
+              },
+              {...row('legacy'), 'myBookingStatus': 'paid'},
+            ],
+          },
+        };
+      },
+    );
+    for (final view in [TogetherFeedView.history, TogetherFeedView.purchases]) {
+      final rows = (await repo.feed(view: view)).items;
+      expect(rows.first.bookingRecordStatus, 'refunded');
+      final receipt = rows.first.myReceipt!;
+      expect(receipt.method, 'wechat');
+      expect(receipt.paidAt, DateTime.utc(2026, 10, 3, 1, 2, 3));
+      expect(receipt.paidMinor, 4521);
+      expect(receipt.couponName, '活动券');
+      expect(receipt.couponDiscountMinor, 400);
+      expect(receipt.coins, 32);
+      expect(receipt.coinDiscountMinor, 79);
+      expect(receipt.refundStatus, 'refunded');
+      expect(receipt.refundMinor, 4021);
+      expect(receipt.returnedCoins, 30);
+      expect(receipt.couponRestored, isTrue);
+      expect(receipt.compensationMinor, 500);
+      expect(receipt.refundRef, 'refund-1');
+      expect(rows.last.myReceipt, isNull);
+      expect(rows.last.bookingRecordStatus, 'paid');
+    }
+  });
   test('package quantities belong to the event and checkout has its own data', () async {
     const package = {
       'names': {'zh-CN': '果饮套餐', 'en': 'Juice set'},

@@ -252,6 +252,39 @@ class SecureTogetherPlayRepository
     }).toList();
   }
 
+  TogetherMemberReceipt? _memberReceipt(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is! Map) _invalid();
+    final method = _text(raw['method']);
+    final status = raw['refundStatus'];
+    if (!const {
+          'platform_cash',
+          'store_balance',
+          'wechat',
+          'free',
+        }.contains(method) ||
+        !const {null, 'processing', 'review', 'refunded'}.contains(status) ||
+        raw['couponRestored'] is! bool) {
+      _invalid();
+    }
+    int? amount(String key) => raw[key] == null ? null : _money(raw[key]);
+    return TogetherMemberReceipt(
+      method: method,
+      paidAt: _date(raw['paidAt']),
+      paidMinor: _money(raw['paidCents']),
+      couponName: raw['couponName'] == null ? null : _text(raw['couponName']),
+      couponDiscountMinor: _money(raw['couponDiscountCents']),
+      coins: _money(raw['coins']),
+      coinDiscountMinor: _money(raw['coinDiscountCents']),
+      refundStatus: status as String?,
+      refundMinor: amount('refundCents'),
+      returnedCoins: amount('returnedCoins'),
+      couponRestored: raw['couponRestored'] as bool,
+      compensationMinor: amount('compensationCents'),
+      refundRef: raw['refundRef'] == null ? null : _text(raw['refundRef']),
+    );
+  }
+
   TogetherPackageInfo? _packageInfo(dynamic raw) {
     if (raw == null) return null;
     if (raw is! Map) _invalid();
@@ -441,6 +474,7 @@ class SecureTogetherPlayRepository
       bookingPayableMinor: r['myPayableCents'] == null
           ? null
           : _money(r['myPayableCents']),
+      myReceipt: _memberReceipt(r['myReceipt']),
       feeMode: fee,
       priceMinor: _money(r['priceCents']),
       activityEnded: ended && r['partyStatus'] != 'cancelled',

@@ -320,6 +320,111 @@ void main() {
     },
   );
 
+  testWidgets('purchase and history display the actual member receipt', (
+    tester,
+  ) async {
+    final repo = Feed();
+    for (final (method, status, refund, compensation) in [
+      ('store_balance', null, null, null),
+      ('wechat', 'review', null, null),
+      ('wechat', 'refunded', 8400, null),
+      ('platform_cash', 'refunded', 8400, 8900),
+      ('free', 'refunded', 0, 0),
+    ]) {
+      final refunded = status == 'refunded';
+      final free = method == 'free';
+      final removed = compensation != null;
+      repo.sessions['future'] = old.fixture(
+        theme: '活动回执',
+        state: status == null
+            ? TogetherJoinState.joined
+            : TogetherJoinState.cancelled,
+        weeklyFriday: !removed,
+        activityCancelled: !removed && status != null,
+        admissionUsed: status == null,
+        bookingStatus: refunded ? 'refunded' : 'paid',
+        bookingRef: 'original',
+        bookingPayableMinor: free ? 0 : 9900,
+        myReceipt: TogetherMemberReceipt(
+          method: method,
+          paidAt: DateTime(2026, 12, 1, 19),
+          paidMinor: free ? 0 : 8400,
+          couponName: free ? null : '派对券',
+          couponDiscountMinor: free ? 0 : 1000,
+          coins: free ? 0 : 50,
+          coinDiscountMinor: free ? 0 : 500,
+          refundStatus: status,
+          refundMinor: refund,
+          returnedCoins: refunded && !free ? 50 : null,
+          couponRestored: refunded && !free,
+          compensationMinor: compensation,
+          refundRef: status == null ? null : 'refund',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: kingSupportedLocales.first,
+          supportedLocales: kingSupportedLocales,
+          localizationsDelegates: kingLocalizationDelegates,
+          home: TogetherMemberActivityPage(
+            key: ValueKey((method, status)),
+            view: removed
+                ? TogetherFeedView.history
+                : TogetherFeedView.purchases,
+            repository: repo,
+            onAdmission: (_) async {},
+            onJoin: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('活动回执'));
+      await tester.pumpAndSettle();
+      expect(find.text('查看入场券'), findsNothing);
+      if (free) {
+        expect(find.text('已移除'), findsOneWidget);
+        expect(find.textContaining('已退款'), findsNothing);
+        expect(find.textContaining('原路退回'), findsNothing);
+        continue;
+      }
+      expect(find.text('实付 ¥84.00'), findsOneWidget);
+      expect(find.text('派对券 抵扣 ¥10.00'), findsOneWidget);
+      expect(find.text('50 金币抵扣 ¥5.00'), findsOneWidget);
+      expect(
+        find.text('原路退回 ¥84.00'),
+        refunded ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('退回 50 金币'), refunded ? findsOneWidget : findsNothing);
+      expect(find.text('另获补偿 ¥89.00'), removed ? findsOneWidget : findsNothing);
+      if (status == 'review') {
+        expect(find.text('退款待人工核对'), findsOneWidget);
+        expect(find.text('退款中'), findsNothing);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: kingSupportedLocales.first,
+            supportedLocales: kingSupportedLocales,
+            localizationsDelegates: kingLocalizationDelegates,
+            home: Scaffold(
+              body: MemberActivityRecords(
+                consumptionOnly: true,
+                repository: repo,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('活动回执'));
+        await tester.pumpAndSettle();
+        expect(find.text('退款待人工核对'), findsOneWidget);
+        expect(find.text('实付金额'), findsOneWidget);
+        expect(find.text('¥84.00'), findsOneWidget);
+        expect(find.text('派对券 抵扣 ¥10.00'), findsOneWidget);
+        Navigator.of(tester.element(find.text('实付金额'))).pop();
+        await tester.pumpAndSettle();
+      }
+    }
+  });
+
   testWidgets('cancelled Friday bookings reflect the actual refund state', (
     tester,
   ) async {
@@ -642,7 +747,7 @@ void main() {
       );
       final party = old.fixture(theme: fridayInvitationReviewTitle).scheduleAt((
         ref: 'friday-invite',
-        startsAt: DateTime(2026, 12, 18, 20),
+        startsAt: DateTime(2099, 12, 18, 20),
       ));
       await tester.pumpWidget(
         MaterialApp(
@@ -995,6 +1100,12 @@ void main() {
     expect(tester.getTopLeft(heroDate), origin);
     final closed = find.widgetWithText(FilledButton, '已截止');
     expect(tester.widget<FilledButton>(closed).onPressed, isNull);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '分享'))
+          .onPressed,
+      isNull,
+    );
     feed.failDetail = false;
     feed.sessions['day9'] = second;
     for (final dx in [-300.0, 300.0]) {

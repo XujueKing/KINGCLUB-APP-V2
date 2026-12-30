@@ -15,6 +15,7 @@ import '../data/together_feed.dart';
 import '../data/together_play.dart';
 import '../data/together_read_history.dart';
 import '../data/together_store.dart';
+import 'together_receipt_details.dart';
 import 'together_activity_content.dart' show TogetherStatusBarShade;
 import 'together_activity_page.dart';
 import 'together_play_page.dart';
@@ -228,7 +229,10 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
   }
 
   Future<void> _action(TogetherParty party) async {
-    if (party.weeklyFriday || party.hasEnded || !_seen.contains(party.ref)) {
+    if (party.weeklyFriday ||
+        party.hasEnded ||
+        party.bookingRecordStatus == 'pending' ||
+        !_seen.contains(party.ref)) {
       await _open(party);
       return;
     }
@@ -634,6 +638,41 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
   }
 }
 
+String togetherRecordStatus(TogetherParty party) {
+  final receipt = party.myReceipt;
+  if (receipt != null) {
+    switch (receipt.refundStatus) {
+      case 'review':
+        return '退款待人工核对';
+      case 'processing':
+        return '退款中';
+      case 'refunded':
+        final removed = receipt.compensationMinor != null;
+        if ((receipt.refundMinor ?? 0) > 0) {
+          return removed ? '已移除 · 已退款' : '已退款';
+        }
+        if ((receipt.returnedCoins ?? 0) > 0 || receipt.couponRestored) {
+          return removed ? '已移除 · 权益已退回' : '权益已退回';
+        }
+        return removed ? '已移除' : '已取消';
+    }
+  }
+  return switch (party.bookingRecordStatus) {
+    'paid' when party.admissionUsed => '已使用',
+    'paid' when receipt?.method == 'free' =>
+      party.hasEnded ? '已报名 · 入场券已过期' : '已报名',
+    'paid' when party.hasEnded => '已付款 · 入场券已过期',
+    'paid' => '已付款',
+    'pending' => party.bookingPayableMinor == 0 ? '待确认报名' : '待付款',
+    'expired' => '已截止 · 未完成报名',
+    'paying' => '付款确认中',
+    'refunding' => '退款中',
+    'refunded' => '已退款',
+    'cancelled' => '已取消',
+    _ => '记录详情',
+  };
+}
+
 class TogetherMemberActivityPage extends StatefulWidget {
   const TogetherMemberActivityPage({
     super.key,
@@ -726,25 +765,10 @@ class _TogetherMemberActivityPageState
                               crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 8,
                               children: [
-                                Text(switch (party.bookingRecordStatus) {
-                                  'paid' =>
-                                    party.admissionUsed
-                                        ? '已使用'
-                                        : party.hasEnded
-                                        ? '已付款 · 入场券已过期'
-                                        : '已付款',
-                                  'pending' =>
-                                    party.bookingPayableMinor == 0
-                                        ? '待确认报名'
-                                        : '待付款',
-                                  'expired' => '已截止 · 未完成报名',
-                                  'paying' => '付款确认中',
-                                  'refunding' => '退款中',
-                                  'refunded' => '已退款',
-                                  'cancelled' => '已取消',
-                                  _ => '记录详情',
-                                }),
-                                if (party.bookingPayableMinor != null)
+                                Text(togetherRecordStatus(party)),
+                                if (party.myReceipt case final receipt?)
+                                  Text('实付 ¥${moneyCents(receipt.paidMinor)}')
+                                else if (party.bookingPayableMinor != null)
                                   Text(
                                     party.bookingPayableMinor == 0
                                         ? '免费'
@@ -755,10 +779,19 @@ class _TogetherMemberActivityPageState
                                   ),
                               ],
                             ),
-                            subtitle: Text(
-                              party.bookingRef ?? party.ticketNumber ?? '',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
+                            subtitle: party.myReceipt != null
+                                ? TogetherReceiptDetails(
+                                    party: party,
+                                    receipt: party.myReceipt!,
+                                  )
+                                : Text(
+                                    party.bookingRef ??
+                                        party.ticketNumber ??
+                                        '',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
                           ),
                           if (party.hasActiveTicket)
                             TextButton(
@@ -773,7 +806,14 @@ class _TogetherMemberActivityPageState
                                   party.bookingOpen))
                             TextButton(
                               onPressed: () async {
-                                await widget.onJoin(party);
+                                if (party.bookingRecordStatus == 'pending') {
+                                  await openInvitedTogetherActivity(
+                                    context,
+                                    party.ref,
+                                  );
+                                } else {
+                                  await widget.onJoin(party);
+                                }
                                 if (mounted) await _load();
                               },
                               child: Text(

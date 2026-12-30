@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/core/design_system/king_localizations.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
+import 'package:kingclub/src/features/auth/domain/auth_repository.dart';
 import 'package:kingclub/src/features/club/presentation/friday_schedule_page.dart';
 import 'package:kingclub/src/features/club/presentation/party_allocation_page.dart';
 
@@ -351,6 +352,119 @@ void main() {
     },
   );
 
+  const emptyParty = {
+    'ref': 'party',
+    'theme': '周末AA邀请',
+    'startsAt': '2027-01-23T12:00:00.000Z',
+    'endsAt': '2027-01-23T17:00:00.000Z',
+    'tableCount': 1,
+    'paidCount': 0,
+    'canAssign': 1,
+    'canCancelParty': 1,
+  };
+  testWidgets(
+    'empty party cancellation confirms date and refreshes the merchant list after a matching receipt',
+    (t) async {
+      final calls = <Map<String, dynamic>>[];
+      var cancelled = false;
+      await mount(
+        t,
+        PartyAllocationPage(
+          storeRef: 'store',
+          call: (p) async {
+            calls.add(p);
+            if (p['action'] == 'workspace') {
+              return {
+                'items': [if (!cancelled) emptyParty],
+              };
+            }
+            if (p['action'] == 'detail') {
+              return {...detail(), 'party': emptyParty, 'members': []};
+            }
+            cancelled = true;
+            return {
+              'storeRef': 'store',
+              'partyRef': 'party',
+              'cancelled': true,
+            };
+          },
+        ),
+        size: const Size(320, 568),
+      );
+      await t.tap(find.text('查看分座'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('取消活动'));
+      await t.pumpAndSettle();
+      final explanation = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('释放全部预留桌位'),
+      );
+      expect(
+        t.widget<Text>(explanation).data,
+        allOf(contains('周末AA邀请'), contains('2027-01-23'), contains('待付款')),
+      );
+      await t.tap(find.text('保留活动'));
+      await t.pumpAndSettle();
+      expect(calls, hasLength(2));
+      await t.tap(find.text('取消活动'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('确认取消'));
+      await t.pumpAndSettle();
+      expect(calls[2], {
+        'action': 'cancelParty',
+        'storeRef': 'store',
+        'partyRef': 'party',
+      });
+      expect(calls.map((p) => p['action']), [
+        'workspace',
+        'detail',
+        'cancelParty',
+        'workspace',
+      ]);
+      expect(find.text('暂无可安排的商家活动'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'missing confirmation or a payment conflict never dismisses the party',
+    (t) async {
+      var attempts = 0;
+      await mount(
+        t,
+        PartyAllocationDetailPage(
+          storeRef: 'store',
+          partyRef: 'party',
+          call: (p) async {
+            if (p['action'] == 'detail') {
+              return {...detail(), 'party': emptyParty, 'members': []};
+            }
+            if (++attempts == 1) {
+              return {
+                'storeRef': 'store',
+                'partyRef': 'other',
+                'cancelled': true,
+              };
+            }
+            throw const AuthFailure(
+              'PARTY_ALLOCATION_CANCEL_PAYING',
+              '有报名正在付款，请先核对付款结果',
+            );
+          },
+        ),
+      );
+      for (final reason in ['取消结果尚未确认', '有报名正在付款']) {
+        await t.tap(find.text('取消活动'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('确认取消'));
+        await t.pumpAndSettle();
+        expect(find.textContaining(reason), findsOneWidget);
+        expect(find.text('周末AA邀请'), findsOneWidget);
+        expect(find.text('活动已取消'), findsNothing);
+      }
+      expect(t.takeException(), isNull);
+    },
+  );
+
   testWidgets('read-only seating refreshes after reviewing the activity', (
     t,
   ) async {
@@ -406,6 +520,7 @@ void main() {
         ),
       );
       expect(calls.length, 1);
+      expect(find.text('取消活动'), findsNothing);
       final admitted = t.widget<CheckboxListTile>(
         find.byKey(
           const ValueKey('guest-00000000-0000-4000-8000-000000000003'),

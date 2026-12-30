@@ -1006,7 +1006,11 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       onBack: () => Navigator.maybePop(context),
       child: Scaffold(
         backgroundColor: const Color(0xFF1C1C1E),
-        bottomNavigationBar: _weekly && !_invitationReview && !_party.hasEnded
+        bottomNavigationBar:
+            _weekly &&
+                !_invitationReview &&
+                !_party.hasEnded &&
+                !_party.activityCancelled
             ? SafeArea(
                 top: false,
                 child: Container(
@@ -1024,7 +1028,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                             minimumSize: const Size(0, 48),
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: !_loaded || _loading || _acting
+                          onPressed: !_ready || _party.bookingClosed
                               ? null
                               : () =>
                                     activity_sharing.showLiveActivityInvitation(
@@ -1180,7 +1184,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                               else
                                 TogetherPublicRoster(
                                   party: _party,
-                                  onInvite: _loaded && !_party.scheduleOnly
+                                  onInvite: _ready && !_party.scheduleOnly
                                       ? () => activity_sharing
                                             .showLiveActivityInvitation(
                                               context,

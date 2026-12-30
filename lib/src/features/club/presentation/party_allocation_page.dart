@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../auth/domain/auth_repository.dart';
 import '../data/party_allocation.dart';
 import '../data/reservation_products.dart';
 import 'reservation_components.dart';
@@ -86,15 +87,32 @@ class _AllocationListState extends State<PartyAllocationPage> {
                       const SizedBox(height: 16),
                       reservationButton(
                         reservationText(c, '查看分座|View seating|查看分座|ดูที่นั่ง'),
-                        () => Navigator.of(c).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PartyAllocationDetailPage(
-                              storeRef: widget.storeRef,
-                              partyRef: '${row['ref']}',
-                              call: widget.call,
+                        () async {
+                          final cancelled = await Navigator.of(c).push(
+                            MaterialPageRoute<bool>(
+                              builder: (_) => PartyAllocationDetailPage(
+                                storeRef: widget.storeRef,
+                                partyRef: '${row['ref']}',
+                                call: widget.call,
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                          if (cancelled != true || !mounted) return;
+                          setState(() {
+                            if (_page > 0 && rows.length == 1) _page--;
+                            _future = _load();
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                reservationText(
+                                  context,
+                                  '活动已取消|Activity cancelled|活動已取消|ยกเลิกกิจกรรมแล้ว',
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -168,6 +186,69 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     if (mounted) _reload();
   }
 
+  Future<void> _cancelParty(Map<String, dynamic> party) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          reservationText(
+            c,
+            '确认取消活动？|Cancel this activity?|確認取消活動？|ยืนยันยกเลิกกิจกรรมนี้หรือไม่',
+          ),
+        ),
+        content: Text(
+          '${party['theme']}\n${reservationDate(party['startsAt'])} – ${reservationDate(party['endsAt'])}\n\n'
+          '${reservationText(c, '取消后将关闭本场待付款的报名订单，释放全部预留桌位。|This will close all unpaid bookings for this session and release all reserved tables.|取消後將關閉本場待付款的報名訂單，釋放全部預留桌位。|การยกเลิกจะปิดรายการจองรอบนี้ที่ยังไม่ได้ชำระเงินและคืนโต๊ะที่จองไว้ทั้งหมดให้ว่าง')}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(
+              reservationText(c, '保留活动|Keep activity|保留活動|จัดกิจกรรมต่อ'),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: Text(
+              reservationText(c, '确认取消|Confirm cancellation|確認取消|ยืนยันยกเลิก'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final receipt = await widget.call({
+        'action': 'cancelParty',
+        'storeRef': widget.storeRef,
+        'partyRef': widget.partyRef,
+      });
+      if (receipt['storeRef'] != widget.storeRef ||
+          receipt['partyRef'] != widget.partyRef ||
+          !reservationFlag(receipt['cancelled'])) {
+        throw StateError('未取得本场取消回执');
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e is AuthFailure && e.code.startsWith('PARTY_ALLOCATION_')
+            ? e.message
+            : reservationText(
+                context,
+                '取消结果尚未确认，请重试以核对本场状态。|Cancellation is unconfirmed. Retry to check this session.|取消結果尚未確認，請重試以核對本場狀態。|ยังไม่ยืนยันผลการยกเลิก โปรดลองอีกครั้งเพื่อตรวจสอบรอบนี้',
+              );
+      });
+    }
+  }
+
   String _tableOccupancy(BuildContext c, Map<String, dynamic> table) =>
       '${table['assignedCount']} / ${table['capacity']} ${reservationText(c, '人|guests|人|คน')}';
 
@@ -227,10 +308,13 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     future: _future,
     builder: (c, s) {
       final data = s.data,
-          party = data?['party'] as Map?,
+          party = data?['party'] as Map<String, dynamic>?,
           tables = reservationRows(data?['tables']),
           members = reservationRows(data?['members']);
-      final canAssign = reservationFlag(party?['canAssign']);
+      final canCancel =
+          reservationFlag(party?['canCancelParty']) &&
+          party?['ref'] == widget.partyRef;
+      final canAssign = !canCancel && reservationFlag(party?['canAssign']);
       final enabled = canAssign && !_busy;
       return reservationScaffold(
         c,
@@ -240,6 +324,17 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
         ),
         bottom: data == null || s.hasError
             ? null
+            : canCancel
+            ? reservationButton(
+                reservationText(
+                  c,
+                  _busy
+                      ? '正在取消…|Cancelling…|正在取消…|กำลังยกเลิก…'
+                      : '取消活动|Cancel activity|取消活動|ยกเลิกกิจกรรม',
+                ),
+                _busy ? null : () => _cancelParty(party!),
+                outline: true,
+              )
             : !canAssign
             ? reservationButton(
                 reservationText(
@@ -276,15 +371,24 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                     style: const TextStyle(fontSize: 22, color: Colors.white),
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    reservationText(
-                      c,
-                      canAssign
-                          ? '选择已付款顾客，再选择预留位置。已核销的顾客不能调桌。|Select paid guests and a reserved table. Admitted guests cannot move.|選擇已付款顧客，再選擇預留位置。已核銷的顧客不能調桌。|เลือกแขกที่ชำระแล้วและโต๊ะที่จองไว้ แขกที่เข้างานแล้วย้ายไม่ได้'
-                          : '本场不支持手动分座。如有调座申请，可在活动详情中审核。已核销的顾客不能调桌。|Manual seating is unavailable. Review seat changes in activity details. Admitted guests cannot move.|本場不支援手動分座。如有調座申請，可在活動詳情中審核。已核銷的顧客不能調桌。|กิจกรรมนี้ไม่รองรับการจัดที่นั่งเอง ตรวจสอบคำขอย้ายที่นั่งในรายละเอียดกิจกรรม แขกที่เข้างานแล้วย้ายไม่ได้',
+                  if (canCancel)
+                    Text(
+                      '${reservationDate(party?['startsAt'])} – ${reservationDate(party?['endsAt'])}',
+                      style: const TextStyle(color: Colors.white60),
+                    )
+                  else
+                    Text(
+                      reservationText(
+                        c,
+                        canAssign
+                            ? '选择已付款顾客，再选择预留位置。已核销的顾客不能调桌。|Select paid guests and a reserved table. Admitted guests cannot move.|選擇已付款顧客，再選擇預留位置。已核銷的顧客不能調桌。|เลือกแขกที่ชำระแล้วและโต๊ะที่จองไว้ แขกที่เข้างานแล้วย้ายไม่ได้'
+                            : '本场不支持手动分座。如有调座申请，可在活动详情中审核。已核销的顾客不能调桌。|Manual seating is unavailable. Review seat changes in activity details. Admitted guests cannot move.|本場不支援手動分座。如有調座申請，可在活動詳情中審核。已核銷的顧客不能調桌。|กิจกรรมนี้ไม่รองรับการจัดที่นั่งเอง ตรวจสอบคำขอย้ายที่นั่งในรายละเอียดกิจกรรม แขกที่เข้างานแล้วย้ายไม่ได้',
+                      ),
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        height: 1.5,
+                      ),
                     ),
-                    style: const TextStyle(color: Colors.white60, height: 1.5),
-                  ),
                   const SizedBox(height: 20),
                   reservationPanel(
                     RadioGroup<String>(
@@ -321,35 +425,39 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                         '暂无已付款顾客|No paid guests yet|暫無已付款顧客|ยังไม่มีแขกที่ชำระเงิน',
                       ),
                     ),
-                  reservationPanel(
-                    Column(
-                      children: [
-                        for (final m in members)
-                          if (!canAssign)
-                            reservationRow('${m['nickname']}', _guestSeat(c, m))
-                          else
-                            CheckboxListTile(
-                              key: ValueKey('guest-${m['bookingRef']}'),
-                              value: _selected.contains(m['bookingRef']),
-                              activeColor: const Color(0xffcebea4),
-                              onChanged:
-                                  enabled && !reservationFlag(m['admitted'])
-                                  ? (checked) => setState(() {
-                                      if (checked == true &&
-                                          _selected.length < 100) {
-                                        _selected.add('${m['bookingRef']}');
-                                      }
-                                      if (checked != true) {
-                                        _selected.remove(m['bookingRef']);
-                                      }
-                                    })
-                                  : null,
-                              title: Text('${m['nickname']}'),
-                              subtitle: Text(_guestSeat(c, m)),
-                            ),
-                      ],
+                  if (members.isNotEmpty)
+                    reservationPanel(
+                      Column(
+                        children: [
+                          for (final m in members)
+                            if (!canAssign)
+                              reservationRow(
+                                '${m['nickname']}',
+                                _guestSeat(c, m),
+                              )
+                            else
+                              CheckboxListTile(
+                                key: ValueKey('guest-${m['bookingRef']}'),
+                                value: _selected.contains(m['bookingRef']),
+                                activeColor: const Color(0xffcebea4),
+                                onChanged:
+                                    enabled && !reservationFlag(m['admitted'])
+                                    ? (checked) => setState(() {
+                                        if (checked == true &&
+                                            _selected.length < 100) {
+                                          _selected.add('${m['bookingRef']}');
+                                        }
+                                        if (checked != true) {
+                                          _selected.remove(m['bookingRef']);
+                                        }
+                                      })
+                                    : null,
+                                title: Text('${m['nickname']}'),
+                                subtitle: Text(_guestSeat(c, m)),
+                              ),
+                        ],
+                      ),
                     ),
-                  ),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 20),

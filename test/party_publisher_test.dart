@@ -155,6 +155,28 @@ void main() {
       );
       await tap('One-off');
       expect(t.widgetList<Text>(dates).map((t) => t.data), single);
+      await tap('请选择');
+      await tap('V1');
+      await tap('确定 · 1 桌');
+      await tap('请选择');
+      await tap('Test package');
+      await tap('下一步');
+      await t.enterText(find.widgetWithText(TextField, '每人金额（元）'), '99');
+      await tap('More requirements');
+      final overage = find.descendant(
+        of: find.byType(ExpansionTile),
+        matching: find.byType(KingSwitch),
+      );
+      await t.ensureVisible(overage);
+      await t.tap(overage);
+      await t.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextField, 'Extra per year (¥)'),
+        findsOneWidget,
+      );
+      await tap('下一步');
+      expect(find.text('Set a maximum age for the surcharge'), findsOneWidget);
+      await tap('上一步');
       await tap('上一步');
       await tap('男A女免');
       await tap('下一步');
@@ -206,6 +228,7 @@ void main() {
       Future<void> tap(String label, {bool last = false}) async {
         final target = last ? find.text(label).last : find.text(label).first;
         await t.ensureVisible(target);
+        await t.pump();
         await t.tap(target);
         await t.pump();
         await t.pump(const Duration(milliseconds: 500));
@@ -221,6 +244,13 @@ void main() {
       await tap('Test package');
       await tap('下一步');
       expect(find.widgetWithText(TextField, '男士人数'), findsNothing);
+      await tap('More requirements');
+      expect(find.text('Allow older guests for a surcharge'), findsNothing);
+      await tap('Any level');
+      await tap('Test level', last: true);
+      await tap('Dragon');
+      await tap('Aries');
+      await tap('More requirements');
       await t.ensureVisible(find.byType(KingSwitch));
       await t.tap(find.byType(KingSwitch));
       await t.pumpAndSettle();
@@ -237,7 +267,12 @@ void main() {
       expect(sent?['feeMode'], 'host_treat');
       expect(sent?['priceCents'], '0');
       expect(sent?['allowCoins'], isFalse);
-      expect(sent?['eligibilityRules']?['overageCentsPerYear'], isNull);
+      expect(sent?['eligibilityRules'], {
+        'minimumExperience': 751,
+        'excludedChineseZodiacs': ['龙'],
+        'excludedStarSigns': ['白羊座'],
+      });
+      expect(find.textContaining('会员经验751起'), findsOneWidget);
       expect(sent?['genderPricing'], {
         'maleSeats': 0,
         'femaleSeats': 6,

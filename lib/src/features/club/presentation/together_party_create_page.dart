@@ -85,6 +85,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   TogetherFeeMode _fee = TogetherFeeMode.aa;
   bool _genderRatio = false;
   bool _allowOverage = false;
+  bool get _usesOverage => _allowOverage && _fee != TogetherFeeMode.hostTreat;
   final _maleScore = TextEditingController(),
       _femaleScore = TextEditingController();
   final Set<String> _excludedSigns = {};
@@ -94,8 +95,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       _overagePrice = TextEditingController(text: '10');
   final _maleSeats = TextEditingController(text: '3'),
       _femaleSeats = TextEditingController(text: '3');
-  bool get _usesGenderPricing =>
-      _genderRatio || _fee == TogetherFeeMode.menPay;
+  bool get _usesGenderPricing => _genderRatio || _fee == TogetherFeeMode.menPay;
   DateTime? _start, _end, _fridayStart;
   DateTime? get _activeStart => _fridayStart ?? _start;
   DateTime? get _activeEnd =>
@@ -705,13 +705,12 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     final minimumAge = int.tryParse(_minimumAge.text.trim());
     final maximumAge = int.tryParse(_maximumAge.text.trim());
     final overagePrice = TogetherPartyDraft.parseMoney(_overagePrice.text);
-    final allowOverage = _allowOverage && _fee != TogetherFeeMode.hostTreat;
     if ((_minimumAge.text.isNotEmpty &&
             (minimumAge == null || minimumAge < 18 || minimumAge > 120)) ||
         (_maximumAge.text.isNotEmpty &&
             (maximumAge == null || maximumAge < 18 || maximumAge > 120)) ||
         (minimumAge != null && maximumAge != null && minimumAge > maximumAge) ||
-        (allowOverage && (maximumAge == null || overagePrice == null))) {
+        (_usesOverage && (maximumAge == null || overagePrice == null))) {
       setState(() => _error = '请检查年龄范围；超龄加价需要设置年龄上限和每岁金额');
       return;
     }
@@ -766,7 +765,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           'excludedStarSigns': _excludedSigns.toList(),
         if (_excludedAnimals.isNotEmpty)
           'excludedChineseZodiacs': _excludedAnimals.toList(),
-        if (allowOverage) 'overageCentsPerYear': '$overagePrice',
+        if (_usesOverage) 'overageCentsPerYear': '$overagePrice',
       },
       maleSeats: _usesGenderPricing
           ? int.tryParse(_maleSeats.text.trim())
@@ -1118,6 +1117,151 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         : '男 ${a.isEmpty ? '不限' : a} / 女 ${b.isEmpty ? '不限' : b}';
   }
 
+  Widget _exclusions(List<String> values, String labels, Set<String> selected) {
+    final names = reservationText(
+      context,
+      '${values.join(' ')}|$labels',
+    ).split(' ');
+    return Wrap(
+      spacing: 8,
+      children: [
+        for (final (i, value) in values.indexed)
+          FilterChip(
+            label: Text(names[i]),
+            selected: selected.contains(value),
+            onSelected: _busy
+                ? null
+                : (checked) => setState(() {
+                    if (checked) {
+                      selected.add(value);
+                    } else {
+                      selected.remove(value);
+                    }
+                  }),
+          ),
+      ],
+    );
+  }
+
+  Widget _moreRules() {
+    String tr(String labels) => reservationText(context, labels);
+    final levels = widget.publication?.memberLevels;
+    final enabled =
+        _usesOverage ||
+        _minimumExperience != null ||
+        _excludedSigns.isNotEmpty ||
+        _excludedAnimals.isNotEmpty;
+    const gold = TextStyle(color: legacyGold);
+    final padding = _guided ? 28.0 : 0.0;
+    return ExpansionTile(
+      title: Text(
+        tr('更多参加条件|More requirements|更多參加條件|เงื่อนไขเพิ่มเติม'),
+        style: gold,
+      ),
+      subtitle: Text(
+        enabled
+            ? tr(
+                '已设置，展开修改|Configured · Tap to edit|已設定，展開修改|ตั้งค่าแล้ว แตะเพื่อแก้ไข',
+              )
+            : tr(
+                '可选，不设置则不限制|Optional · No restrictions by default|可選，不設定則不限制|ไม่บังคับ หากไม่ตั้งค่าจะไม่มีข้อจำกัด',
+              ),
+        style: const TextStyle(color: Colors.white54),
+      ),
+      iconColor: legacyGold,
+      collapsedIconColor: legacyGold,
+      tilePadding: EdgeInsets.symmetric(horizontal: padding),
+      childrenPadding: EdgeInsets.fromLTRB(padding, 0, padding, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_guided) ...[
+          _field('男士最低颜值评分（0—100）', _maleScore, number: true),
+          _field('女士最低颜值评分（0—100）', _femaleScore, number: true),
+        ],
+        if (_fee != TogetherFeeMode.hostTreat) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr(
+                    '允许超龄加价参加|Allow older guests for a surcharge|允許超齡加價參加|อนุญาตให้ผู้ที่อายุเกินจ่ายเพิ่มเพื่อเข้าร่วม',
+                  ),
+                  style: gold,
+                ),
+              ),
+              KingSwitch(
+                value: _allowOverage,
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() => _allowOverage = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_allowOverage)
+            _field(
+              tr(
+                '每超一岁加收（元）|Extra per year (¥)|每超一歲加收（元）|ค่าบริการเพิ่มต่อปี (หยวน)',
+              ),
+              _overagePrice,
+              number: true,
+            ),
+        ],
+        if (levels != null && levels.isNotEmpty) ...[
+          DropdownButtonFormField<int>(
+            initialValue: _minimumExperience ?? -1,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: tr(
+                '最低会员等级|Minimum membership level|最低會員等級|ระดับสมาชิกขั้นต่ำ',
+              ),
+              labelStyle: gold,
+            ),
+            dropdownColor: const Color(0xFF191919),
+            style: gold,
+            items: [
+              DropdownMenuItem(
+                value: -1,
+                child: Text(tr('不限等级|Any level|不限等級|ทุกระดับ')),
+              ),
+              for (final level in levels.entries)
+                DropdownMenuItem(
+                  value: level.key,
+                  child: Text(level.value, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _busy
+                ? null
+                : (v) =>
+                      setState(() => _minimumExperience = v == -1 ? null : v),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Text(
+          tr(
+            '不接受的属相（按农历春节划分，可多选）|Exclude Chinese zodiac signs (Lunar New Year)|不接受的屬相（按農曆春節劃分，可多選）|นักษัตรที่ไม่รับ โดยยึดวันตรุษจีน',
+          ),
+          style: gold,
+        ),
+        _exclusions(
+          togetherChineseZodiacs,
+          'Rat Ox Tiger Rabbit Dragon Snake Horse Goat Monkey Rooster Dog Pig|鼠 牛 虎 兔 龍 蛇 馬 羊 猴 雞 狗 豬|ชวด ฉลู ขาล เถาะ มะโรง มะเส็ง มะเมีย มะแม วอก ระกา จอ กุน',
+          _excludedAnimals,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          tr('不接受的星座（可多选）|Exclude star signs|不接受的星座（可多選）|ราศีที่ไม่รับ'),
+          style: gold,
+        ),
+        _exclusions(
+          togetherStarSigns,
+          'Aries Taurus Gemini Cancer Leo Virgo Libra Scorpio Sagittarius Capricorn Aquarius Pisces|白羊座 金牛座 雙子座 巨蟹座 獅子座 處女座 天秤座 天蠍座 射手座 摩羯座 水瓶座 雙魚座|เมษ พฤษภ เมถุน กรกฎ สิงห์ กันย์ ตุล พิจิก ธนู มังกร กุมภ์ มีน',
+          _excludedSigns,
+        ),
+      ],
+    );
+  }
+
   List<String> get _steps => widget.publisherType != null
       ? ['确认发布门店', '主题与活动方案', '位置、时间与套餐', '设置参加规则', '完善活动介绍']
       : ['选择城市与门店', '主题与组局方案', '预订卡座与套餐', '设置参加规则', '完善活动介绍'];
@@ -1177,6 +1321,19 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         error = '男士至少1人';
       } else if (minAge != null && maxAge != null && minAge > maxAge) {
         error = '年龄下限不能超过上限';
+      } else if (_usesOverage) {
+        final extra = TogetherPartyDraft.parseMoney(_overagePrice.text);
+        if (maxAge == null) {
+          error = reservationText(
+            context,
+            '超龄加价需要设置年龄上限|Set a maximum age for the surcharge|超齡加價需要設定年齡上限|กรุณากำหนดอายุสูงสุดก่อนคิดค่าบริการเพิ่ม',
+          );
+        } else if (extra == null || extra > 99999999) {
+          error = reservationText(
+            context,
+            '每岁加价请填写 0 至 999999.99 元|Enter a surcharge of ¥0 to ¥999999.99 per year|每歲加價請填寫 0 至 999999.99 元|กรอกค่าบริการเพิ่มปีละ 0 ถึง 999999.99 หยวน',
+          );
+        }
       }
     }
     if (error != null) {
@@ -1669,6 +1826,11 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                         _limitText(true),
                         () => _pickLimits(true),
                       ),
+                      if (widget.publisherType != null)
+                        Material(
+                          type: MaterialType.transparency,
+                          child: _moreRules(),
+                        ),
                     ]),
                   if (_step == 3)
                     _group([
@@ -1974,90 +2136,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         const SizedBox(height: 18),
         _field('最低年龄（可不填，按活动当天周岁）', _minimumAge, number: true),
         _field('最高年龄（可不填）', _maximumAge, number: true),
-        if (_fee != TogetherFeeMode.hostTreat) ...[
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('允许超龄加价参加', style: TextStyle(color: legacyGold)),
-            value: _allowOverage,
-            onChanged: (value) =>
-                setState(() => _allowOverage = value ?? false),
-          ),
-          if (_allowOverage) _field('每超一岁加收（元）', _overagePrice, number: true),
-        ],
-        ExpansionTile(
-          title: const Text('颜值、星座与属相要求', style: TextStyle(color: legacyGold)),
-          subtitle: const Text(
-            '可选，不设置则不限制',
-            style: TextStyle(color: Colors.white54),
-          ),
-          children: [
-            _field('男士最低颜值评分（0—100）', _maleScore, number: true),
-            _field('女士最低颜值评分（0—100）', _femaleScore, number: true),
-            const Text(
-              '不接受的属相（按农历春节划分，可多选）',
-              style: TextStyle(color: legacyGold),
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final animal in togetherChineseZodiacs)
-                  FilterChip(
-                    label: Text(animal),
-                    selected: _excludedAnimals.contains(animal),
-                    onSelected: _busy
-                        ? null
-                        : (selected) => setState(() {
-                            if (selected) {
-                              _excludedAnimals.add(animal);
-                            } else {
-                              _excludedAnimals.remove(animal);
-                            }
-                          }),
-                  ),
-              ],
-            ),
-            const Text('不接受的星座（可多选）', style: TextStyle(color: legacyGold)),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final sign in togetherStarSigns)
-                  FilterChip(
-                    label: Text(sign),
-                    selected: _excludedSigns.contains(sign),
-                    onSelected: _busy
-                        ? null
-                        : (selected) => setState(() {
-                            if (selected) {
-                              _excludedSigns.add(sign);
-                            } else {
-                              _excludedSigns.remove(sign);
-                            }
-                          }),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        if (widget.publication?.memberLevels.isNotEmpty == true)
-          DropdownButtonFormField<int>(
-            initialValue: _minimumExperience ?? -1,
-            decoration: const InputDecoration(labelText: '最低会员等级'),
-            dropdownColor: const Color(0xFF191919),
-            style: const TextStyle(color: legacyGold),
-            items: [
-              const DropdownMenuItem(value: -1, child: Text('不限等级')),
-              for (final level in widget.publication!.memberLevels.entries)
-                DropdownMenuItem(
-                  value: level.key,
-                  child: Text('${level.value}及以上'),
-                ),
-            ],
-            onChanged: _busy
-                ? null
-                : (value) => setState(() {
-                    _minimumExperience = value == -1 ? null : value;
-                  }),
-          ),
+        _moreRules(),
         _field('活动介绍与包含内容', _description, lines: 4),
         _artwork(false),
         const SizedBox(height: 14),

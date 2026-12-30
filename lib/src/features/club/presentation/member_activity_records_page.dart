@@ -15,6 +15,7 @@ import '../data/together_play.dart';
 import 'reservation_discovery_page.dart';
 import 'together_activity_page.dart';
 import 'together_booking_page.dart';
+import 'together_receipt_details.dart';
 
 class MemberActivityReservationsPage extends StatelessWidget {
   const MemberActivityReservationsPage({super.key, required this.onBack});
@@ -288,7 +289,7 @@ class _ActivityRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = _status(party, consumptionOnly);
     final badge = MemberRecordStatus(
-      _label(context, status.label),
+      _statusLabel(context, status, party),
       muted:
           status != _ActivityStatus.confirmed &&
           status != _ActivityStatus.upcoming,
@@ -304,8 +305,14 @@ class _ActivityRecordCard extends StatelessWidget {
               time: time,
               venue: venue,
               status: badge,
-              amountLabel: _label(context, _RecordLabel.amount),
-              amount: '¥${moneyCents(party.bookingPayableMinor!)}',
+              amountLabel: _label(
+                context,
+                party.myReceipt == null
+                    ? _RecordLabel.amount
+                    : _RecordLabel.paidAmount,
+              ),
+              amount:
+                  '¥${moneyCents(party.myReceipt?.paidMinor ?? party.bookingPayableMinor!)}',
               onTap: onOpen,
             )
           : MemberRecordPanel(
@@ -402,7 +409,7 @@ class _ActivityRecordDetail extends StatelessWidget {
                 MemberRecordHeading(
                   title: party.theme,
                   status: MemberRecordStatus(
-                    _label(context, status.label),
+                    _statusLabel(context, status, party),
                     muted:
                         status != _ActivityStatus.upcoming &&
                         status != _ActivityStatus.confirmed,
@@ -433,6 +440,17 @@ class _ActivityRecordDetail extends StatelessWidget {
                         ? _label(context, _RecordLabel.free)
                         : '¥${moneyCents(amount)}',
                   ),
+                if (party.myReceipt case final receipt?) ...[
+                  MemberRecordField(
+                    _label(context, _RecordLabel.paidAmount),
+                    '¥${moneyCents(receipt.paidMinor)}',
+                  ),
+                  TogetherReceiptDetails(
+                    party: party,
+                    receipt: receipt,
+                    showOrderInfo: false,
+                  ),
+                ],
               ],
             ),
           ),
@@ -554,7 +572,36 @@ enum _ActivityStatus {
   final _RecordLabel label;
 }
 
+String _statusLabel(
+  BuildContext context,
+  _ActivityStatus status,
+  TogetherParty party,
+) {
+  final receipt = party.myReceipt;
+  if (receipt?.refundStatus == 'review') {
+    return _label(context, _RecordLabel.review);
+  }
+  if (receipt != null &&
+      receipt.refundStatus == 'refunded' &&
+      receipt.refundMinor == 0) {
+    if (receipt.couponRestored || (receipt.returnedCoins ?? 0) > 0) {
+      return _label(context, _RecordLabel.restored);
+    }
+    return _label(
+      context,
+      receipt.compensationMinor != null
+          ? _RecordLabel.removed
+          : _RecordLabel.cancelled,
+    );
+  }
+  return _label(context, status.label);
+}
+
 _ActivityStatus _status(TogetherParty party, bool consumptionOnly) {
+  if (party.myReceipt?.refundStatus == 'review' ||
+      party.myReceipt?.refundStatus == 'processing') {
+    return _ActivityStatus.refunding;
+  }
   final status = party.bookingRecordStatus;
   if (status == 'pending') return _ActivityStatus.pending;
   if (status == 'paying') return _ActivityStatus.paying;
@@ -580,6 +627,10 @@ enum _RecordLabel {
   completed('已完成|Completed|已完成|เสร็จสิ้น'),
   cancelled('已取消|Cancelled|已取消|ยกเลิกแล้ว'),
   refunds('退款|Refunds|退款|การคืนเงิน'),
+  review('退款待人工核对|Refund under review|退款待人工核對|รอตรวจสอบการคืนเงิน'),
+  removed('已移除|Removed|已移除|ถูกลบออกแล้ว'),
+  restored('权益已退回|Benefits restored|權益已退回|คืนสิทธิ์แล้ว'),
+  paidAmount('实付金额|Amount paid|實付金額|ยอดที่ชำระจริง'),
   refunding('退款中|Refund pending|退款中|กำลังคืนเงิน'),
   refunded('已退款|Refunded|已退款|คืนเงินแล้ว'),
   retry(

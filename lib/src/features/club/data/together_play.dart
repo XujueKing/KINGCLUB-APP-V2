@@ -70,6 +70,31 @@ class TogetherSeatChoice {
   };
 }
 
+class TogetherMemberReceipt {
+  const TogetherMemberReceipt({
+    required this.method,
+    required this.paidAt,
+    required this.paidMinor,
+    this.couponName,
+    required this.couponDiscountMinor,
+    required this.coins,
+    required this.coinDiscountMinor,
+    this.refundStatus,
+    this.refundMinor,
+    this.returnedCoins,
+    required this.couponRestored,
+    this.compensationMinor,
+    this.refundRef,
+  });
+
+  final String method;
+  final DateTime paidAt;
+  final int paidMinor, couponDiscountMinor, coins, coinDiscountMinor;
+  final String? couponName, refundStatus, refundRef;
+  final int? refundMinor, returnedCoins, compensationMinor;
+  final bool couponRestored;
+}
+
 class TogetherPackageInfo {
   const TogetherPackageInfo(this.names, this.description, this.count);
 
@@ -140,6 +165,7 @@ class TogetherParty {
     this.bookingStatus,
     this.bookingRef,
     this.bookingPayableMinor,
+    this.myReceipt,
     this.hostAvatar,
     this.hostIntroduction = '',
     this.sessions = const [],
@@ -379,6 +405,7 @@ class TogetherParty {
     bookingStatus: bookingStatus,
     bookingRef: bookingRef,
     bookingPayableMinor: bookingPayableMinor,
+    myReceipt: myReceipt,
   );
 
   /// Confirmed participation; pending payment is never an admission ticket.
@@ -409,6 +436,7 @@ class TogetherParty {
 
   final String? bookingRef;
   final int? bookingPayableMinor;
+  final TogetherMemberReceipt? myReceipt;
   bool get useBookingQuote =>
       hasAdmissionTicket ||
       bookingStatus == 'paid' ||
