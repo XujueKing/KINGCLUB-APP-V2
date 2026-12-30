@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../data/party_allocation.dart';
 import '../data/reservation_products.dart';
+import 'party_receivables_page.dart';
 import 'reservation_components.dart';
 import 'together_activity_page.dart';
 
@@ -33,6 +34,9 @@ class _AllocationListState extends State<PartyAllocationPage> {
   Widget build(BuildContext c) => reservationScaffold(
     c,
     title: reservationText(c, '活动分座|Activity seating|活動分座|จัดที่นั่งกิจกรรม'),
+    actions: [
+      PartyReceivablesAction(storeRef: widget.storeRef, call: widget.call),
+    ],
     body: FutureBuilder<Map<String, dynamic>>(
       future: _future,
       builder: (c, s) {
@@ -340,6 +344,14 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
           c,
           '活动分座|Activity seating|活動分座|จัดที่นั่งกิจกรรม',
         ),
+        actions: [
+          if (party != null && !_busy && !s.hasError)
+            PartyReceivablesAction(
+              storeRef: widget.storeRef,
+              call: widget.call,
+              party: party,
+            ),
+        ],
         bottom: data == null || s.hasError
             ? null
             : canCancel

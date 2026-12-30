@@ -210,6 +210,7 @@ Future<void> mount(
   WidgetTester tester,
   Feed repo, {
   Future<void> Function(TogetherParty)? join,
+  Future<void> Function(TogetherParty)? admission,
 }) async {
   await tester.binding.setSurfaceSize(const Size(402, 874));
   await tester.pumpWidget(
@@ -227,7 +228,7 @@ Future<void> mount(
         readHistory: TogetherReadHistory('member-test'),
         onHome: () {},
         onSelectCity: () {},
-        onAdmission: (_) async {},
+        onAdmission: admission ?? (_) async {},
         onJoin: join ?? (_) async {},
       ),
     ),
@@ -999,6 +1000,66 @@ void main() {
     }
   });
 
+  testWidgets('周五统一配桌后可以申请调座，核销后关闭入口', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final used in [false, true]) {
+      final party = old.fixture(
+        year: 2099,
+        weeklyFriday: true,
+        state: TogetherJoinState.joined,
+        assignedTable: 'A1',
+        admissionUsed: used,
+        bookingStatus: 'paid',
+        tables: const [
+          TogetherActivityTable(
+            ref: 'a1',
+            name: 'A1',
+            capacity: 4,
+            maleSeats: 2,
+            femaleSeats: 2,
+            participants: [
+              TogetherParticipant(
+                name: '本人',
+                gender: TogetherGender.male,
+                seatIndex: 1,
+                isMe: true,
+              ),
+            ],
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(used),
+          theme: KingTheme.dark,
+          home: TogetherActivityPage(
+            party: party,
+            repository: SecureTogetherPlayRepository(
+              readSession: () async => null,
+              request: (_, _, _) async => fail('浏览调座不能改动原座'),
+            ),
+            onJoin: (_) async => fail('已付票不能重新下单'),
+            onAdmission: (_) async {},
+            onViewed: () {},
+            initialReadComplete: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.text('申请调整座位');
+      expect(button, used ? findsNothing : findsOneWidget);
+      if (!used) {
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.text('当前座位 · A1 · 2 号'), findsOneWidget);
+        expect(find.text('下一步，填写调座原因'), findsOneWidget);
+      }
+    }
+  });
+
   testWidgets('full roster keeps store entry and names seats for review', (
     tester,
   ) async {
@@ -1506,6 +1567,62 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('已读普通卡从推荐直接加入时读取最新选座信息，已付后可直接开票', (tester) async {
+    await TogetherReadHistory('member-test').mark('future');
+    final repo = Feed();
+    TogetherParty? joined, admitted;
+    await mount(
+      tester,
+      repo,
+      join: (party) async {
+        joined = party;
+        repo.sessions['future'] = old.fixture(
+          ref: 'future',
+          state: TogetherJoinState.joined,
+          bookingStatus: 'paid',
+          bookingRef: 'paid-order',
+        );
+      },
+      admission: (party) async => admitted = party,
+    );
+    repo.sessions['future'] = old.fixture(
+      ref: 'future',
+      eligible: true,
+      tables: const [
+        TogetherActivityTable(
+          ref: 'table',
+          name: 'A6',
+          capacity: 10,
+          maleSeats: 5,
+          femaleSeats: 5,
+        ),
+      ],
+    );
+    await tester.tap(find.text('加入'));
+    await tester.pumpAndSettle();
+    expect(joined?.tables.single.name, 'A6');
+    expect(find.byType(TogetherActivityPage), findsNothing);
+    await tester.tap(find.text('入场券'));
+    await tester.pumpAndSettle();
+    expect(admitted?.bookingRef, 'paid-order');
+    expect(repo.detailCalls, 1);
+  });
+  testWidgets('推荐加入前资格变化时用同一次详情显示原因，不进入付款', (tester) async {
+    await TogetherReadHistory('member-test').mark('future');
+    final repo = Feed();
+    var joins = 0;
+    await mount(tester, repo, join: (_) async => joins++);
+    repo.sessions['future'] = old.fixture(
+      ref: 'future',
+      eligible: false,
+      eligibilityReasons: const ['请先完善生日资料'],
+    );
+    await tester.tap(find.text('加入'));
+    await tester.pumpAndSettle();
+    expect(joins, 0);
+    expect(repo.detailCalls, 1);
+    expect(find.textContaining('请先完善生日资料'), findsOneWidget);
+  });
   testWidgets('failed detail never unlocks direct purchase', (tester) async {
     final repo = Feed()..failDetail = true;
     await mount(tester, repo);

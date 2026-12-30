@@ -183,7 +183,17 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
     }
   }
 
-  Future<void> _open(TogetherParty party) async {
+  void _updateParty(TogetherParty party) {
+    if (!mounted) return;
+    setState(() {
+      _items = _items.map((p) => p.ref == party.ref ? party : p).toList();
+    });
+  }
+
+  Future<void> _open(
+    TogetherParty party, {
+    bool initialReadComplete = false,
+  }) async {
     if (_navigating) return;
     final box =
         _cardKeys[party.ref]?.currentContext?.findRenderObject()
@@ -200,20 +210,13 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
         party: party,
         repository: widget.repository,
         feed: _items,
+        initialReadComplete: initialReadComplete,
         viewerAvatar: _viewerAvatar,
         onJoin: (value) async {
           changed = true;
           await widget.onJoin(value);
         },
-        onLoaded: (value) {
-          if (mounted) {
-            setState(() {
-              _items = _items
-                  .map((item) => item.ref == value.ref ? value : item)
-                  .toList();
-            });
-          }
-        },
+        onLoaded: _updateParty,
         onAdmission: widget.onAdmission,
         onViewed: () {
           if (!mounted || party.scheduleOnly) return;
@@ -232,24 +235,63 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
     }
   }
 
+  ({String label, VoidCallback onTap}) _cardAction(TogetherParty party) {
+    void open() => _open(party);
+    void act() => _action(party);
+    if (party.admissionUsed) return (label: '已入场', onTap: open);
+    if (party.weeklyFriday) {
+      final label = party.hasAdmissionTicket
+          ? '已预定'
+          : party.bookingStatus == 'paying'
+          ? '核对付款'
+          : party.bookingClosed
+          ? '已截止'
+          : party.bookingUnavailable
+          ? '查看'
+          : '预定';
+      return (label: label, onTap: open);
+    }
+    if (party.hasEnded || !_seen.contains(party.ref)) {
+      return (label: '查看', onTap: open);
+    }
+    if (party.hasActiveTicket) return (label: '入场券', onTap: act);
+    if (party.bookingStatus == 'paying') return (label: '核对付款', onTap: act);
+    if (party.bookingStatus == 'refunded') return (label: '已退款', onTap: open);
+    if (party.actionState != TogetherJoinState.available) {
+      return (label: party.actionLabel, onTap: open);
+    }
+    return party.canAct
+        ? (label: '加入', onTap: act)
+        : (label: '查看', onTap: open);
+  }
+
   Future<void> _action(TogetherParty party) async {
-    if (party.weeklyFriday ||
-        party.hasEnded ||
-        party.bookingRecordStatus == 'pending' ||
-        !_seen.contains(party.ref)) {
-      await _open(party);
-      return;
-    }
-    if (_navigating || !party.canAct || party.hasAdmissionTicket) return;
-    setState(() => _navigating = true);
+    if (_navigating) return;
+    _navigating = true;
     try {
-      await widget.onJoin(party);
-    } finally {
-      if (mounted) {
-        setState(() => _navigating = false);
-        await _load();
+      // A refreshed recommendation has no seating plan or personal quote.
+      if (!party.hasActiveTicket && party.bookingStatus != 'paying') {
+        final epoch = _epoch;
+        party = await widget.repository.detail(party.ref);
+        if (!mounted || epoch != _epoch) return;
+        _updateParty(party);
       }
+      if (party.hasActiveTicket) {
+        await widget.onAdmission(party);
+      } else if (party.bookingStatus == 'paying' || party.canAct) {
+        await widget.onJoin(party);
+      } else {
+        _navigating = false;
+        await _open(party, initialReadComplete: true);
+        return;
+      }
+    } catch (_) {
+      if (mounted) KingNotice.of(context).show('暂时无法打开活动，请重试');
+      return;
+    } finally {
+      _navigating = false;
     }
+    if (mounted) await _load();
   }
 
   Future<void> _time() async {
@@ -557,10 +599,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                   );
                 }
                 final party = _items[index];
-                final opensDetail =
-                    party.weeklyFriday ||
-                    party.hasEnded ||
-                    !_seen.contains(party.ref);
+                final action = _cardAction(party);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 20),
                   child: ExcludeSemantics(
@@ -588,21 +627,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                             showHeading: false,
                             showAction: true,
                             blurFooter: false,
-                            actionLabel: party.admissionUsed
-                                ? '已入场'
-                                : party.weeklyFriday
-                                ? party.hasAdmissionTicket
-                                      ? '已预定'
-                                      : party.bookingStatus == 'paying'
-                                      ? '核对付款'
-                                      : party.bookingClosed
-                                      ? '已截止'
-                                      : party.bookingUnavailable
-                                      ? '查看'
-                                      : '预定'
-                                : opensDetail
-                                ? '查看'
-                                : '加入',
+                            actionLabel: action.label,
                             onTap: () => _open(party),
                             onStore: () => openTogetherStore(
                               context,
@@ -611,11 +636,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                               onJoin: widget.onJoin,
                               onAdmission: widget.onAdmission,
                             ),
-                            onAction:
-                                !opensDetail &&
-                                    (!party.canAct || party.hasAdmissionTicket)
-                                ? null
-                                : () => _action(party),
+                            onAction: action.onTap,
                           ),
                         ),
                       ),

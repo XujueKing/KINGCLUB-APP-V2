@@ -1252,23 +1252,21 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   ),
                               ],
                               if (!_invitationReview &&
-                                  _party.tables.isNotEmpty) ...[
-                                if (!_weekly &&
-                                    _party.hasActiveTicket &&
-                                    seat != null &&
-                                    widget.repository
-                                        is SecureTogetherPlayRepository)
-                                  TextButton(
-                                    onPressed: _party.seatChangePending
-                                        ? null
-                                        : _requestSeatChange,
-                                    child: Text(
-                                      _party.seatChangePending
-                                          ? '调座申请审核中'
-                                          : '申请调整座位',
-                                    ),
+                                  _ready &&
+                                  _party.hasActiveTicket &&
+                                  seat != null &&
+                                  widget.repository
+                                      is SecureTogetherPlayRepository)
+                                TextButton(
+                                  onPressed: _party.seatChangePending
+                                      ? null
+                                      : _requestSeatChange,
+                                  child: Text(
+                                    _party.seatChangePending
+                                        ? '调座申请审核中'
+                                        : '申请调整座位',
                                   ),
-                              ],
+                                ),
                               if (!_invitationReview &&
                                   !_party.hasEnded &&
                                   !_party.activityCancelled &&

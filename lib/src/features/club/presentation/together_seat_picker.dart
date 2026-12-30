@@ -44,6 +44,14 @@ class _SeatPickerState extends State<_SeatPicker> {
           ),
         ),
         const SizedBox(height: 16),
+        if (widget.party.mySeat case final current? when widget.changing)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              '当前座位 · ${current.table.name} · ${current.index + 1} 号',
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
         SegmentedButton<bool>(
           segments: const [
             ButtonSegment(value: true, label: Text('系统随机')),
@@ -66,16 +74,18 @@ class _SeatPickerState extends State<_SeatPicker> {
           choice: choice,
           onSelect: random ? null : (v) => setState(() => choice = v),
         ),
-        const Text(
-          '所选座位以付款时确认结果为准。分配后调整需申请，批准前保留原座位。',
-          style: TextStyle(color: Colors.white60),
+        Text(
+          widget.changing
+              ? '申请获批前保留原座位。随机调座只分配其他符合条件的空位。'
+              : '所选座位以付款时确认结果为准。分配后调整需申请，批准前保留原座位。',
+          style: const TextStyle(color: Colors.white60),
         ),
         const SizedBox(height: 24),
         FilledButton(
           onPressed: choice == null
               ? null
               : () => Navigator.pop(context, choice),
-          child: Text(widget.changing ? '提交调座申请' : '确认选座，继续报名'),
+          child: Text(widget.changing ? '下一步，填写调座原因' : '确认选座，继续报名'),
         ),
       ],
     ),
