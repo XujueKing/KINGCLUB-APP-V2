@@ -17,11 +17,14 @@ class TogetherTicketPage extends StatefulWidget {
     super.key,
     required this.party,
     this.reload,
+    this.initialReadComplete = false,
     this.removalRepository,
     this.clock = DateTime.now,
   });
   final TogetherParty party;
-  final Future<TogetherParty> Function()? reload;
+  final Future<TogetherParty> Function(String ref, {required bool statusOnly})?
+  reload;
+  final bool initialReadComplete;
   final DateTime Function() clock;
   final TogetherRemovalRepository? removalRepository;
 
@@ -42,7 +45,13 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
       _party.admissionExpiresAt != null &&
       !widget.clock().toUtc().isBefore(_party.admissionExpiresAt!);
 
-  bool get _expired => !widget.clock().isBefore(_party.endsAt);
+  bool get _expired =>
+      _party.hasEnded || !widget.clock().toUtc().isBefore(_party.endsAtUtc);
+  bool get _beforeStart => widget.clock().toUtc().isBefore(_party.startsAtUtc);
+  bool get _finished =>
+      _expired ||
+      _party.admissionUsed ||
+      _party.state == TogetherJoinState.cancelled;
 
   @override
   void initState() {
@@ -51,7 +60,13 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _covered = lifecycle != null && lifecycle != AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
-    if (!_covered) _refresh();
+    if (!_covered) {
+      if (widget.initialReadComplete) {
+        _schedule();
+      } else {
+        _refresh();
+      }
+    }
   }
 
   @override
@@ -69,43 +84,74 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
 
   void _schedule() {
     _timer?.cancel();
-    if (_covered || _expired) return;
-    final remaining = _party.endsAt.difference(widget.clock());
+    if (_covered || _finished) return;
+    final now = widget.clock().toUtc();
+    final remaining = _party.endsAtUtc.difference(now);
     var delay = widget.reload != null && remaining > const Duration(seconds: 30)
         ? const Duration(seconds: 30)
         : remaining;
+    final untilStart = _party.startsAtUtc.difference(now);
+    if (untilStart > Duration.zero && untilStart < delay) delay = untilStart;
     final expiry = _party.admissionExpiresAt;
-    if (expiry != null && !_codeExpired) {
-      final codeRemaining = expiry.difference(widget.clock().toUtc());
+    if (!_refreshFailed && expiry != null && !_codeExpired) {
+      var codeRemaining = expiry.difference(now);
+      if (widget.reload != null &&
+          expiry.isBefore(_party.endsAtUtc) &&
+          codeRemaining > _renewBefore) {
+        codeRemaining -= _renewBefore;
+      }
       if (codeRemaining < delay) delay = codeRemaining;
     }
     _timer = Timer(delay, () {
       if (!mounted || _covered) return;
       setState(() {});
-      if (!_expired) _refresh();
+      if (!_finished) _refresh(periodic: true);
     });
   }
 
-  Future<void> _refresh({bool hideUntilChecked = true}) async {
+  static const _renewBefore = Duration(seconds: 15);
+
+  Future<void> _refresh({bool periodic = false}) async {
     final reload = widget.reload;
-    if (reload == null || _expired) {
+    if (reload == null || _finished) {
       _schedule();
       return;
     }
+    final expiry = _party.admissionExpiresAt;
+    final reuseCode =
+        periodic &&
+        !_refreshFailed &&
+        _party.admissionCode != null &&
+        expiry != null &&
+        expiry.isAfter(widget.clock().toUtc().add(_renewBefore));
+    final statusOnly = reuseCode || (periodic && _beforeStart);
     final generation = ++_generation;
     _timer?.cancel();
-    setState(() => _checking = hideUntilChecked || _refreshFailed);
+    setState(() => _checking = !statusOnly || _refreshFailed);
     try {
-      final updated = await reload().timeout(const Duration(seconds: 10));
+      final updated = await reload(
+        _party.ref,
+        statusOnly: statusOnly,
+      ).timeout(const Duration(seconds: 10));
       if (!mounted || generation != _generation || _covered) return;
+      final expected = _party.ticketNumber ?? _party.bookingRef;
       if (updated.ref != widget.party.ref ||
           updated.storeRef != widget.party.storeRef ||
-          (_party.ticketNumber != null &&
-              updated.ticketNumber != _party.ticketNumber)) {
+          (expected != null &&
+              (updated.ticketNumber ?? updated.bookingRef) != expected)) {
         throw StateError('Ticket identity changed');
       }
       setState(() {
-        _party = updated;
+        _party =
+            reuseCode &&
+                updated.hasActiveTicket &&
+                !updated.admissionUnavailable
+            ? updated.withAdmission(
+                number: updated.ticketNumber!,
+                code: _party.admissionCode,
+                expiresAt: expiry,
+              )
+            : updated;
         _refreshFailed = false;
       });
     } catch (_) {
@@ -146,8 +192,9 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
     final columns = (party.capacity + 1) ~/ 2;
     final code = party.admissionCode;
     final codeAvailable =
-        party.hasAdmissionTicket &&
-        !party.admissionUsed &&
+        party.hasActiveTicket &&
+        !party.admissionUnavailable &&
+        !_beforeStart &&
         code != null &&
         code.isNotEmpty &&
         !_covered &&
@@ -159,19 +206,35 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
         ? '入场码已遮盖'
         : party.admissionUsed
         ? '已入场'
+        : party.bookingStatus == 'refunded'
+        ? '已退款'
         : party.state == TogetherJoinState.cancelled
-        ? '活动已取消'
+        ? party.bookingRecordStatus == 'refunding'
+              ? '活动已取消 · 退款中'
+              : '活动已取消'
         : _expired
         ? '已过期'
         : _checking
         ? '正在更新入场码'
         : _refreshFailed
         ? '入场码暂未更新'
+        : party.admissionUnavailable
+        ? '桌位待门店确认'
+        : _beforeStart && party.hasActiveTicket
+        ? '开场后显示入场码'
         : '入场码暂不可用';
+    final seat = party.mySeat;
+    final pendingPosition = _refreshFailed || party.admissionUnavailable;
+    final showPosition = !pendingPosition && party.hasAdmissionTicket;
     return TogetherPositioningCard(
-      tableName: party.hasAssignedTable ? party.assignedTable : null,
+      tableName: pendingPosition
+          ? '位置待确认'
+          : showPosition
+          ? seat?.table.name ?? party.assignedTable
+          : null,
+      seatNumber: showPosition && seat != null ? seat.index + 1 : null,
       time:
-          '${party.startsAt.year}-${togetherCardTimeRange(party).replaceFirst('.', '-')}',
+          '${party.startsAt.year}-${togetherCardTimeRange(party, markNextDay: true).replaceFirst('.', '-')}（北京时间）',
       title: party.theme,
       rules: party.rules,
       storeName: party.storeName,
@@ -179,19 +242,19 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
       ticketNumber: party.ticketNumber,
       code: codeAvailable ? code : null,
       codeStatus: codeStatus,
-      onReloadCode:
-          _refreshFailed &&
-              !_covered &&
-              !_expired &&
-              !_codeExpired &&
-              !_checking
+      onReloadCode: _refreshFailed && !_covered && !_finished && !_checking
           ? _refresh
           : null,
-      participants: party.weeklyFriday
-          ? party.hasAssignedTable && party.tables.isNotEmpty
-                ? TogetherSeatCards(party: party)
-                : null
-          : columns == 0
+      participants: showPosition && seat != null
+          ? TogetherSeatCards(
+              party: party,
+              onlyTable: seat.table,
+              choice: TogetherSeatChoice.selected(seat.table.ref, seat.index),
+            )
+          : !showPosition ||
+                party.weeklyFriday ||
+                party.tables.isNotEmpty ||
+                columns == 0
           ? null
           : FittedBox(
               fit: BoxFit.scaleDown,
@@ -206,7 +269,7 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
                 ),
               ),
             ),
-      onParticipants: widget.removalRepository == null
+      onParticipants: widget.removalRepository == null || _finished
           ? null
           : () async {
               await Navigator.of(context).push<void>(
@@ -227,6 +290,7 @@ class TogetherPositioningCard extends StatelessWidget {
   const TogetherPositioningCard({
     super.key,
     required this.tableName,
+    this.seatNumber,
     required this.time,
     required this.title,
     required this.storeName,
@@ -241,6 +305,7 @@ class TogetherPositioningCard extends StatelessWidget {
   });
 
   final String? tableName, ticketNumber, code, codeStatus;
+  final int? seatNumber;
   final String time, title, storeName, rules;
   final Widget storeLogo;
   final Widget? participants;
@@ -322,7 +387,11 @@ class TogetherPositioningCard extends StatelessWidget {
                             ),
                           ),
                           SizedBox(height: 20 * unit),
-                          line('POSITIONING CARD'),
+                          line(
+                            seatNumber == null
+                                ? 'POSITIONING CARD'
+                                : '我的席位 · $seatNumber 号',
+                          ),
                           line(time),
                           SizedBox(height: 30 * unit),
                           ?participants,

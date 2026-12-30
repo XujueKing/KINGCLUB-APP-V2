@@ -132,8 +132,10 @@ class TogetherSeatCards extends StatelessWidget {
     required this.party,
     this.choice,
     this.onSelect,
+    this.onlyTable,
   });
   final TogetherParty party;
+  final TogetherActivityTable? onlyTable;
   final TogetherSeatChoice? choice;
   final ValueChanged<TogetherSeatChoice>? onSelect;
 
@@ -167,7 +169,7 @@ class TogetherSeatCards extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final table in party.tables)
+      for (final table in onlyTable == null ? party.tables : [onlyTable!])
         Card(
           color: const Color(0xFF302B30),
           child: Padding(

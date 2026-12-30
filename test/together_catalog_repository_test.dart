@@ -176,12 +176,16 @@ void main() {
       final repo = SecureTogetherPlayRepository(
         readSession: () async => session,
         request: (id, p, _) async {
-          expect(id, 'K261004001986');
+          expect(id, 'K261004001989');
+          expect(p, {'partyRef': 'a', 'ticketPage': true});
           return {
             'result': {
+              'partyRef': 'a',
+              'ticketNumber': 'booking-a',
               'item': {
                 ...row('a'),
                 'myBookingStatus': 'paid',
+                'myBookingRef': 'booking-a',
                 'ticketNumber': 'booking-a',
                 'assignedTable': 'V15',
                 'admissionUsed': true,
@@ -202,11 +206,43 @@ void main() {
       expect(ticket.admissionCode, isNull);
     },
   );
+  test('ticket page keeps the booking identity without issuing in inactive states', () async {
+    for (final state in ['upcoming', 'cancelled', 'ended', 'refunded', 'status', 'unavailable']) {
+      final repo = SecureTogetherPlayRepository(
+        readSession: () async => session,
+        request: (id, p, _) async {
+          expect(id, 'K261004001989');
+          expect(p, {'partyRef': 'a', 'ticketPage': true, if (state == 'status') 'statusOnly': true});
+          return {
+            'result': {
+              'partyRef': 'a',
+              'ticketNumber': 'booking-a',
+              'item': {
+                ...row('a'),
+                'myBookingRef': 'booking-a',
+                'myBookingStatus': state == 'refunded' ? 'refunded' : 'paid',
+                'admissionUnavailable': state == 'unavailable',
+                'partyStatus': ['cancelled', 'ended'].contains(state) ? state : 'published',
+              },
+            },
+          };
+        },
+      );
+      final party = await repo.admission('a', statusOnly: state == 'status');
+      expect(party.ticketNumber, 'booking-a');
+      expect(party.admissionCode, isNull);
+      expect(party.activityCancelled, state == 'cancelled');
+      expect(party.hasEnded, state == 'ended');
+      expect(party.admissionUnavailable, state == 'unavailable');
+      expect(party.hasActiveTicket, ['upcoming', 'status', 'unavailable'].contains(state));
+    }
+  });
   test('admission requires paid booking and validates scoped unexpired server code', () async {
     for (final mode in [
       'ok',
       'pending',
       'scope',
+      'wrongBooking',
       'expired',
       'code',
       'session',
@@ -216,28 +252,21 @@ void main() {
       final repo = SecureTogetherPlayRepository(
         readSession: () async => current,
         request: (id, p, _) async {
-          if (id == 'K261004001986') {
-            return {
-              'result': {
-                'item': {
-                  ...row('a'),
-                  'myBookingStatus': mode == 'pending' ? 'pending' : 'paid',
-                  'eligibility': {
-                    'eligible': true,
-                    'reasons': [],
-                    'payableCents': '15000',
-                  },
-                },
-              },
-            };
-          }
           expect(id, 'K261004001989');
+          expect(p, {'partyRef': 'a', 'ticketPage': true});
           issueCalls++;
           if (mode == 'session') current = {...session, 'sessionId': 'changed'};
           return {
             'result': {
               'partyRef': mode == 'scope' ? 'other' : 'a',
               'ticketNumber': 'booking-a',
+              'item': {
+                ...row('a'),
+                'startsAt': DateTime.now().toUtc().subtract(const Duration(hours: 1)).toIso8601String(),
+                'endsAt': DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String(),
+                'myBookingStatus': mode == 'pending' ? 'pending' : 'paid',
+                'myBookingRef': mode == 'wrongBooking' ? 'other' : 'booking-a',
+              },
               'admissionCode': mode == 'code'
                   ? 'invented'
                   : 'KCTICKET1:${List.filled(43, 'a').join()}',
@@ -258,7 +287,7 @@ void main() {
       } else {
         await expectLater(repo.admission('a'), throwsA(anything));
       }
-      expect(issueCalls, mode == 'pending' ? 0 : 1);
+      expect(issueCalls, 1);
     }
   });
   test(

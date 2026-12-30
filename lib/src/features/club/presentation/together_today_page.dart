@@ -558,7 +558,9 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                             showHeading: false,
                             showAction: true,
                             blurFooter: false,
-                            actionLabel: party.weeklyFriday
+                            actionLabel: party.admissionUsed
+                                ? '已入场'
+                                : party.weeklyFriday
                                 ? party.hasAdmissionTicket
                                       ? '已预定'
                                       : party.bookingStatus == 'paying'
@@ -734,27 +736,51 @@ class _TogetherMemberActivityPageState
                         ),
                         children: [
                           ListTile(
-                            title: Text(switch (party.bookingRecordStatus) {
-                              'paid' => party.admissionUsed ? '已使用' : '已付款',
-                              'pending' => '待付款',
-                              'paying' => '付款确认中',
-                              'refunding' => '退款中',
-                              'refunded' => '已退款',
-                              'cancelled' => '已取消',
-                              _ => '记录详情',
-                            }),
+                            title: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              children: [
+                                Text(switch (party.bookingRecordStatus) {
+                                  'paid' =>
+                                    party.admissionUsed
+                                        ? '已使用'
+                                        : party.hasEnded
+                                        ? '已付款 · 入场券已过期'
+                                        : '已付款',
+                                  'pending' =>
+                                    party.bookingPayableMinor == 0
+                                        ? '待确认报名'
+                                        : '待付款',
+                                  'expired' => '已截止 · 未完成报名',
+                                  'paying' => '付款确认中',
+                                  'refunding' => '退款中',
+                                  'refunded' => '已退款',
+                                  'cancelled' => '已取消',
+                                  _ => '记录详情',
+                                }),
+                                if (party.bookingPayableMinor != null)
+                                  Text(
+                                    party.bookingPayableMinor == 0
+                                        ? '免费'
+                                        : '报价 ¥${moneyCents(party.bookingPayableMinor!)}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                              ],
+                            ),
                             subtitle: Text(
                               party.bookingRef ?? party.ticketNumber ?? '',
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
-                            trailing: party.bookingPayableMinor == null
-                                ? null
-                                : Text(
-                                    '报价 ¥${moneyCents(party.bookingPayableMinor!)}',
-                                  ),
                           ),
                           if (party.hasActiveTicket)
                             TextButton(
-                              onPressed: () => widget.onAdmission(party),
+                              onPressed: () async {
+                                await widget.onAdmission(party);
+                                if (mounted) await _load();
+                              },
                               child: const Text('查看入场券'),
                             ),
                           if (party.bookingRecordStatus == 'paying' ||
@@ -768,6 +794,8 @@ class _TogetherMemberActivityPageState
                               child: Text(
                                 party.bookingStatus == 'paying'
                                     ? '核对付款'
+                                    : party.bookingPayableMinor == 0
+                                    ? '确认报名'
                                     : '继续付款',
                               ),
                             ),

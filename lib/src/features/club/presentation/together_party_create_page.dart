@@ -95,8 +95,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   final _maleSeats = TextEditingController(text: '3'),
       _femaleSeats = TextEditingController(text: '3');
   bool get _usesGenderPricing =>
-      _fee != TogetherFeeMode.hostTreat &&
-      (_genderRatio || _fee == TogetherFeeMode.menPay);
+      _genderRatio || _fee == TogetherFeeMode.menPay;
   DateTime? _start, _end, _fridayStart;
   DateTime? get _activeStart => _fridayStart ?? _start;
   DateTime? get _activeEnd =>
@@ -736,7 +735,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       weeklyFriday: _fridayStart != null,
       contractRef: widget.contractRef,
       schedule: _schedule,
-      allowCoins: _allowCoins,
+      allowCoins: _fee != TogetherFeeMode.hostTreat && _allowCoins,
       theme: _theme.text.trim(),
       cityCode: widget.cityCode,
       store: _store!,
@@ -1168,10 +1167,14 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       } else if (_usesGenderPricing &&
           (male == null ||
               female == null ||
-              male <= 0 ||
+              male < 0 ||
               female < 0 ||
               male + female != count)) {
-        error = '男女人数合计必须等于总人数，男士至少1人';
+        error = '男女人数不能为负，合计必须等于总人数';
+      } else if (_usesGenderPricing &&
+          _fee != TogetherFeeMode.hostTreat &&
+          male == 0) {
+        error = '男士至少1人';
       } else if (minAge != null && maxAge != null && minAge > maxAge) {
         error = '年龄下限不能超过上限';
       }
@@ -1697,10 +1700,17 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                                 ][v[0]],
                               ),
                       ),
-                      if (_fee != TogetherFeeMode.hostTreat) ...[
-                        _toggle('设置男女配比', '按人数分摊套餐', _usesGenderPricing, (v) {
+                      _toggle(
+                        '设置男女配比',
+                        _fee == TogetherFeeMode.hostTreat
+                            ? '限定男女人数，参加者免费'
+                            : '按人数分摊套餐',
+                        _usesGenderPricing,
+                        (v) {
                           if (_fee != TogetherFeeMode.menPay) _genderRatio = v;
-                        }),
+                        },
+                      ),
+                      if (_usesGenderPricing || _fee == TogetherFeeMode.aa)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 28),
                           child: Column(
@@ -1718,13 +1728,13 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                             ],
                           ),
                         ),
-                      ],
-                      _toggle(
-                        '接受金币',
-                        '10金币抵1元',
-                        _allowCoins,
-                        (v) => _allowCoins = v,
-                      ),
+                      if (_fee != TogetherFeeMode.hostTreat)
+                        _toggle(
+                          '接受金币',
+                          '10金币抵1元',
+                          _allowCoins,
+                          (v) => _allowCoins = v,
+                        ),
                     ]),
                   if (_step == 4)
                     _group([
@@ -1883,15 +1893,16 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           _capacity,
           number: true,
         ),
-        KingSwitchListTile(
-          title: const Text('允许金币抵扣', style: TextStyle(color: legacyGold)),
-          subtitle: const Text(
-            '10金币抵1元，由平台补贴给门店',
-            style: TextStyle(color: legacyGold),
+        if (_fee != TogetherFeeMode.hostTreat)
+          KingSwitchListTile(
+            title: const Text('允许金币抵扣', style: TextStyle(color: legacyGold)),
+            subtitle: const Text(
+              '10金币抵1元，由平台补贴给门店',
+              style: TextStyle(color: legacyGold),
+            ),
+            value: _allowCoins,
+            onChanged: _busy ? null : (v) => setState(() => _allowCoins = v),
           ),
-          value: _allowCoins,
-          onChanged: _busy ? null : (v) => setState(() => _allowCoins = v),
-        ),
         DropdownButtonFormField<TogetherFeeMode>(
           initialValue: _fee,
           dropdownColor: const Color(0xFF202020),
@@ -1923,9 +1934,11 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         if (_usesGenderPricing) ...[
           _field('计划男士人数', _maleSeats, number: true),
           _field('计划女士人数', _femaleSeats, number: true),
-          const Text(
-            '男女人数合计须等于总人数。按套餐基础消费计算男士分摊金额。',
-            style: TextStyle(color: Colors.white54),
+          Text(
+            _fee == TogetherFeeMode.hostTreat
+                ? '男女人数合计须等于总人数，参加者免费。'
+                : '男女人数合计须等于总人数。按套餐基础消费计算男士分摊金额。',
+            style: const TextStyle(color: Colors.white54),
           ),
           const SizedBox(height: 12),
         ],

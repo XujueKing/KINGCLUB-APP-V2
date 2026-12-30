@@ -28,14 +28,12 @@ Future<void> openMemberStore(BuildContext context, String storeRef) {
                     ),
                   );
               Future<void> admission(value) async {
-                final admission = await repository.admission(value.ref);
-                if (!storeContext.mounted) return;
                 await Navigator.of(storeContext).push<void>(
                   MaterialPageRoute(
                     builder: (_) => TogetherTicketPage(
-                      party: admission,
+                      party: value,
                       removalRepository: repository,
-                      reload: () => repository.admission(value.ref),
+                      reload: repository.admission,
                     ),
                   ),
                 );

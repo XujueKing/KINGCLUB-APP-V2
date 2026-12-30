@@ -32,7 +32,7 @@ String togetherTimeRange(TogetherParty party) {
       '${sameDay ? '' : '${_date(party.endsAt)} '}${_time(party.endsAt)}';
 }
 
-String togetherCardTimeRange(TogetherParty party) {
+String togetherCardTimeRange(TogetherParty party, {bool markNextDay = false}) {
   final start = party.startsAt;
   final end = party.endsAt;
   final days = DateTime.utc(
@@ -41,7 +41,7 @@ String togetherCardTimeRange(TogetherParty party) {
     end.day,
   ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
   if (days < 0 || days > 1) return togetherTimeRange(party);
-  return '${_date(start)} ${_time(start)}–${_time(end)}';
+  return '${_date(start)} ${_time(start)}–${markNextDay && days == 1 ? '次日' : ''}${_time(end)}';
 }
 
 class TogetherPlayPage extends StatefulWidget {
@@ -160,10 +160,9 @@ class _TogetherPlayPageState extends State<TogetherPlayPage>
                 : null,
             reload: widget.reviewOnly
                 ? null
-                : () => widget.repository is TogetherAdmissionRepository
-                      ? (widget.repository as TogetherAdmissionRepository)
-                            .admission(party.ref)
-                      : widget.repository.detail(party.ref),
+                : widget.repository is TogetherAdmissionRepository
+                ? (widget.repository as TogetherAdmissionRepository).admission
+                : (ref, {required statusOnly}) => widget.repository.detail(ref),
           ),
         ),
       );

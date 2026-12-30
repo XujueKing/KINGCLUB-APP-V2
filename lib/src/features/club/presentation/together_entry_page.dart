@@ -123,7 +123,7 @@ class _TogetherEntryPageState extends State<TogetherEntryPage> {
           builder: (_) => TogetherTicketPage(
             party: party,
             removalRepository: repository,
-            reload: () => repository.admission(party.ref),
+            reload: repository.admission,
           ),
         ),
       );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kingclub/src/core/design_system/king_switch.dart';
 import 'package:kingclub/src/features/club/data/secure_together_publication.dart';
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
@@ -158,6 +159,91 @@ void main() {
       await tap('男A女免');
       await tap('下一步');
       expect(find.text('Every Friday'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a host-paid party can reserve all places for women at zero price',
+    (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      Map? sent;
+      final service = SecureTogetherPublication(
+        readSession: () async => session,
+        request: (id, params, _) async {
+          if (id == 'K261008002052') {
+            return {'result': projection('collaborator')};
+          }
+          expect(id, 'K261002001984');
+          sent = params['draft'] as Map;
+          return {
+            'result': {
+              'quoteRef': 'q',
+              'totalCents': '80000',
+              'depositCents': '0',
+              'priceCents': '0',
+              'genderPricing': {'malePriceCents': '0', 'femalePriceCents': '0'},
+              'expiresAt': DateTime.now()
+                  .add(const Duration(minutes: 15))
+                  .toIso8601String(),
+              'policyVersion': 'test',
+            },
+          };
+        },
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: PartyPublisherPage(
+            storeRef: 'store-test',
+            contractRef: 'contract-test',
+            publication: service,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label, {bool last = false}) async {
+        final target = last ? find.text(label).last : find.text(label).first;
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        await t.pump();
+      }
+
+      await tap('下一步');
+      await tap('我请客');
+      await t.enterText(find.widgetWithText(TextField, '活动主题'), '免费交友局');
+      await t.enterText(find.widgetWithText(TextField, '欢迎语'), '欢迎');
+      await tap('下一步');
+      await tap('请选择');
+      await tap('Test package');
+      await tap('下一步');
+      expect(find.widgetWithText(TextField, '男士人数'), findsNothing);
+      await t.ensureVisible(find.byType(KingSwitch));
+      await t.tap(find.byType(KingSwitch));
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextField, '男士人数'), '0');
+      await tap('下一步');
+      expect(find.textContaining('合计必须等于总人数'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, '女士人数'), '6');
+      await tap('下一步');
+      await tap('素材库');
+      await tap('Test artwork');
+      await tap('素材库', last: true);
+      await tap('Test artwork');
+      await tap('确认方案与发布');
+      expect(sent?['feeMode'], 'host_treat');
+      expect(sent?['priceCents'], '0');
+      expect(sent?['allowCoins'], isFalse);
+      expect(sent?['eligibilityRules']?['overageCentsPerYear'], isNull);
+      expect(sent?['genderPricing'], {
+        'maleSeats': 0,
+        'femaleSeats': 6,
+        'femaleBasePriceCents': '0',
+      });
+      expect(find.text('签约位置活动 · 无需另付押金'), findsOneWidget);
     },
   );
 

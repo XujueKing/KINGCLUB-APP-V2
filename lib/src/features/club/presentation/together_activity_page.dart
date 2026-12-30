@@ -148,7 +148,9 @@ class _InvitedActivityPage extends StatefulWidget {
 
 class _InvitedActivityPageState extends State<_InvitedActivityPage> {
   final repository = SecureTogetherPlayRepository.secure(kingclubApiBaseUrl);
-  late final detail = repository.detail(widget.ref);
+  late final detail = widget.showTicket
+      ? repository.admission(widget.ref)
+      : repository.detail(widget.ref);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<TogetherParty>(
@@ -169,7 +171,8 @@ class _InvitedActivityPageState extends State<_InvitedActivityPage> {
         return TogetherTicketPage(
           party: party,
           removalRepository: repository,
-          reload: () => repository.admission(party.ref),
+          initialReadComplete: true,
+          reload: repository.admission,
         );
       }
       return TogetherActivityPage(
@@ -188,7 +191,7 @@ class _InvitedActivityPageState extends State<_InvitedActivityPage> {
             builder: (_) => TogetherTicketPage(
               party: party,
               removalRepository: repository,
-              reload: () => repository.admission(party.ref),
+              reload: repository.admission,
             ),
           ),
         ),
@@ -572,6 +575,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   }
 
   String _reserveLabel(TogetherParty party) {
+    if (party.admissionUsed) return '已入场';
     if (party.hasAdmissionTicket) return '已预定';
     if (party.activityCancelled) return '已取消';
     if (party.bookingStatus == 'paying') return '核对付款';
@@ -585,10 +589,13 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     };
   }
 
+  Future<void> _openTicket() async {
+    await widget.onAdmission(_party);
+    if (mounted) await _load();
+  }
+
   VoidCallback? get _reserveAction {
-    if (_ready && _party.hasAdmissionTicket) {
-      return () => widget.onAdmission(_party);
-    }
+    if (_ready && _party.hasActiveTicket) return _openTicket;
     if (!_canJoin) return null;
     return _party.bookingStatus == 'paying' ? _join : _reserve;
   }
@@ -758,7 +765,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
           : _weekly && !_party.hasEnded
           ? _reserveLabel(_party)
           : switch (_party.actionState) {
-              TogetherJoinState.joined => '已报名',
+              TogetherJoinState.joined => _party.admissionUsed ? '已入场' : '已报名',
               TogetherJoinState.cancelled => _party.actionLabel,
               _ when _party.hasEnded => '已结束',
               TogetherJoinState.available => '加入',
@@ -896,6 +903,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
 
   @override
   Widget build(BuildContext context) {
+    final seat = _party.mySeat;
     final motion =
         widget.entranceAnimation ?? const AlwaysStoppedAnimation(1.0);
     final contentOpacity = CurveTween(
@@ -1077,22 +1085,34 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                 ),
                               ],
                               if (!_invitationReview &&
-                                  _weekly &&
-                                  _party.hasAdmissionTicket) ...[
+                                  _party.hasAdmissionTicket &&
+                                  (_weekly ||
+                                      _party.admissionUnavailable ||
+                                      _party.hasAssignedTable ||
+                                      seat != null)) ...[
                                 const SizedBox(height: 16),
-                                if (_party.hasAssignedTable &&
-                                    _party.tables.isNotEmpty)
-                                  TogetherSeatCards(party: _party)
-                                else
-                                  Text(
-                                    '我的卡座 · ${_party.assignedTable ?? '待配桌'}',
+                                Text(
+                                  _party.admissionUnavailable
+                                      ? '我的卡座 · 待门店确认'
+                                      : seat == null
+                                      ? '我的卡座 · ${_party.assignedTable ?? '待配桌'}'
+                                      : '我的卡座 · ${seat.table.name} · ${seat.index + 1} 号',
+                                ),
+                                if (_weekly && seat != null)
+                                  TogetherSeatCards(
+                                    party: _party,
+                                    onlyTable: seat.table,
+                                    choice: TogetherSeatChoice.selected(
+                                      seat.table.ref,
+                                      seat.index,
+                                    ),
                                   ),
                               ],
                               if (!_invitationReview &&
                                   _party.tables.isNotEmpty) ...[
                                 if (!_weekly &&
-                                    !_party.hasEnded &&
-                                    _party.hasAdmissionTicket &&
+                                    _party.hasActiveTicket &&
+                                    seat != null &&
                                     widget.repository
                                         is SecureTogetherPlayRepository)
                                   TextButton(
@@ -1174,10 +1194,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   height: 1.8,
                                 ),
                               ),
-                              if (!_invitationReview &&
-                                  _party.hasAdmissionTicket)
+                              if (!_invitationReview && _party.hasActiveTicket)
                                 TextButton(
-                                  onPressed: () => widget.onAdmission(_party),
+                                  onPressed: _ready ? _openTicket : null,
                                   child: const Text('查看已有入场券'),
                                 ),
                               if (!_invitationReview &&

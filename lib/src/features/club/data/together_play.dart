@@ -108,6 +108,7 @@ class TogetherParty {
     this.admissionCode,
     this.admissionExpiresAt,
     this.admissionUsed = false,
+    this.admissionUnavailable = false,
     this.allowCoins = false,
     this.seatGenders = const [],
     this.eligible,
@@ -153,20 +154,20 @@ class TogetherParty {
   final bool? _weeklyFriday;
   bool get weeklyFriday => merchantHost && _weeklyFriday == true;
 
-  // startsAt stores venue wall-clock time even on a phone in another zone.
+  // The calendar stores Beijing wall-clock values even on a phone in another zone.
+  static DateTime _beijingInstant(DateTime time) => DateTime.utc(
+    time.year,
+    time.month,
+    time.day,
+    time.hour - 8,
+    time.minute,
+    time.second,
+  );
+  DateTime get startsAtUtc => _beijingInstant(startsAt);
+  DateTime get endsAtUtc => _beijingInstant(endsAt);
   bool get bookingClosed =>
       hasEnded ||
-      (weeklyFriday &&
-          !DateTime.now().toUtc().isBefore(
-            DateTime.utc(
-              startsAt.year,
-              startsAt.month,
-              startsAt.day,
-              startsAt.hour - 8,
-              startsAt.minute,
-              startsAt.second,
-            ),
-          ));
+      (weeklyFriday && !DateTime.now().toUtc().isBefore(startsAtUtc));
   DateTime nextFridayStart(DateTime now) {
     final local = now.toUtc().add(const Duration(hours: 8));
     final day = local.day + (DateTime.friday - local.weekday + 7) % 7;
@@ -259,6 +260,24 @@ class TogetherParty {
       ? cardStoreSubtitle ?? hostIntroduction
       : hostIntroduction;
   final List<TogetherActivityTable> tables;
+
+  // The top-level participant index is roster order, not a physical seat.
+  ({TogetherActivityTable table, int index})? get mySeat {
+    if (admissionUnavailable) return null;
+    for (final table in tables) {
+      // A renamed table must not replace the admission snapshot.
+      if (admissionUsed && hasAssignedTable && table.name != assignedTable) {
+        continue;
+      }
+      for (final person in table.participants) {
+        if (person.isMe && person.seatIndex != null) {
+          return (table: table, index: person.seatIndex!);
+        }
+      }
+    }
+    return null;
+  }
+
   final TogetherGender myGender;
   final bool seatChangePending;
   final Uint8List? hostAvatarBytes;
@@ -270,12 +289,12 @@ class TogetherParty {
 
   /// Authenticated member's credential projection; never derive from party ID.
   final String? ticketNumber, admissionCode;
-  final bool admissionUsed, allowCoins;
+  final bool admissionUsed, admissionUnavailable, allowCoins;
   final DateTime? admissionExpiresAt;
   TogetherParty withAdmission({
     required String number,
-    required String code,
-    required DateTime expiresAt,
+    String? code,
+    DateTime? expiresAt,
   }) => TogetherParty(
     ref: ref,
     theme: theme,
@@ -324,6 +343,7 @@ class TogetherParty {
     admissionCode: code,
     admissionExpiresAt: expiresAt,
     admissionUsed: admissionUsed,
+    admissionUnavailable: admissionUnavailable,
     allowCoins: allowCoins,
     seatGenders: seatGenders,
     eligible: eligible,
@@ -352,6 +372,9 @@ class TogetherParty {
   final String? bookingStatus;
   // Cancellation precedes the refund. Keep the original payment state intact.
   String? get bookingRecordStatus {
+    if (!activityCancelled && bookingStatus == 'pending' && bookingClosed) {
+      return 'expired';
+    }
     if (!activityCancelled || bookingStatus == 'refunded' || admissionUsed) {
       return bookingStatus;
     }
@@ -410,7 +433,7 @@ abstract interface class TogetherPlayRepository {
 }
 
 abstract interface class TogetherAdmissionRepository {
-  Future<TogetherParty> admission(String ref);
+  Future<TogetherParty> admission(String ref, {bool statusOnly = false});
 }
 
 class TogetherRemovalMember {

@@ -231,6 +231,7 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
                           ),
                         ),
                       );
+                      if (mounted && party.hasActiveTicket) await _load();
                     },
                   ),
                 if (_loading)

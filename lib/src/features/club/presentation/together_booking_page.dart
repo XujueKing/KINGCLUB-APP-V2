@@ -54,6 +54,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
   String method = 'store_balance';
   final coinsInput = TextEditingController(text: '0');
   bool uncertain = false;
+  bool get _needsPaymentCheck => uncertain || booking?.status == 'paying';
   int? sentCoins;
   String? sentMethod;
   List<TogetherCoupon> coupons = [];
@@ -70,17 +71,15 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
 
   Future<void> _pay() async {
     final b = booking;
-    if (busy || b == null || b.status != 'pending') return;
-    final coins = uncertain ? sentCoins : int.tryParse(coinsInput.text);
-    final selectedCoupon = uncertain ? sentCoupon : coupon;
+    if (busy || uncertain || b == null || b.status != 'pending') return;
+    final coins = int.tryParse(coinsInput.text);
+    final selectedCoupon = coupon;
     final afterCoupon = b.payableMinor - (selectedCoupon?.discountMinor ?? 0);
     if (coins == null || coins < 0 || coins * 10 > afterCoupon) {
       setState(() => error = '请填写有效金币数，10金币抵1元');
       return;
     }
-    final selected = uncertain
-        ? sentMethod!
-        : (afterCoupon == coins * 10 ? 'free' : method);
+    final selected = afterCoupon == coins * 10 ? 'free' : method;
     sentCoupon = selectedCoupon;
     sentCoins = coins;
     sentMethod = selected;
@@ -91,7 +90,6 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     try {
       if (selected == 'wechat') {
         if (defaultTargetPlatform == TargetPlatform.iOS &&
-            !uncertain &&
             !await IosWechatPayment.prepare()) {
           if (mounted) setState(() => error = '请先安装微信，再继续付款');
           return;
@@ -104,7 +102,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
           coupon: selectedCoupon,
         );
         if (!mounted) return;
-        _applyWechat(result);
+        _applyPayment(result);
         if (result.payment != null) {
           final launched = defaultTargetPlatform == TargetPlatform.iOS
               ? await IosWechatPayment.pay(result.payment!)
@@ -156,7 +154,10 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                     'TOGETHER_GENDER_FULL',
                     'TOGETHER_NOT_PAYABLE',
                     'TOGETHER_PAYMENT_METHOD',
+                    'WECHAT_NOT_READY',
+                    'WECHAT_APP_MAPPING_REQUIRED',
                     'ACTIVITY_SEAT_TAKEN',
+                    'ACTIVITY_SEAT_TABLES_PENDING',
                     'ACTIVITY_SEAT_RECONCILE_REQUIRED',
                     'ACTIVITY_SEAT_UNAVAILABLE',
                     'ACTIVITY_SEAT_GENDER_REQUIRED',
@@ -177,14 +178,14 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     if (!kIsWeb &&
         defaultTargetPlatform == TargetPlatform.iOS &&
         IosWechatPayment.enabled) {
-      _wechatReturn = IosWechatPayment.onReturn(() => _checkWechat());
+      _wechatReturn = IosWechatPayment.onReturn(() => _checkPayment());
     }
     _poll = Timer.periodic(const Duration(seconds: 10), (_) {
       if (mounted &&
           _foreground &&
-          booking?.status == 'paying' &&
+          _needsPaymentCheck &&
           ModalRoute.of(context)?.isCurrent == true) {
-        _checkWechat();
+        _checkPayment();
       }
     });
     final party = widget.party;
@@ -200,7 +201,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         ageSurchargeMinor: 0,
         payableMinor: party.bookingPayableMinor!,
       );
-      _checkWechat();
+      _checkPayment();
     } else if (_offersSeatChoice) {
       // The picker pushes a route, which cannot happen during initState.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -281,10 +282,10 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground && booking?.status == 'paying') _checkWechat();
+    if (_foreground && _needsPaymentCheck) _checkPayment();
   }
 
-  void _applyWechat(TogetherWechatResult result) {
+  void _applyPayment(TogetherWechatResult result) {
     if (!mounted || booking == null) return;
     final b = booking!;
     setState(() {
@@ -297,7 +298,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         payableMinor: b.payableMinor,
       );
       uncertain = result.status == 'paying';
-      if (result.status == 'pending') {
+      if (result.status == 'pending' && sentMethod == 'wechat') {
         coupon = null;
         coinsInput.text = '0';
       }
@@ -306,9 +307,9 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     if (result.status == 'paid') Navigator.pop(context);
   }
 
-  Future<void> _checkWechat({bool cancel = false}) async {
+  Future<void> _checkPayment({bool cancel = false}) async {
     final b = booking;
-    if (!mounted || busy || b == null || b.status != 'paying') return;
+    if (!mounted || busy || b == null || !_needsPaymentCheck) return;
     setState(() {
       busy = true;
       error = null;
@@ -318,6 +319,9 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         b,
         action: cancel ? 'cancel' : 'query',
         storeRef: widget.party.storeRef,
+        expectedMethod: sentMethod ?? 'wechat',
+        coins: sentCoins,
+        coupon: sentCoupon,
       );
       if (!mounted) return;
       if (widget.party.bookingStatus == 'paying' &&
@@ -326,17 +330,23 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         Navigator.pop(context);
         return;
       }
-      _applyWechat(result);
+      _applyPayment(result);
+      if (result.status == 'pending' && sentMethod == 'wechat') {
+        final available = await widget.repository.coupons(
+          b,
+          widget.party.storeRef,
+        );
+        if (mounted) setState(() => coupons = available);
+      }
     } catch (e) {
       if (mounted) {
         setState(
-          () => error = e is AuthFailure ? e.message : '暂未确认微信付款结果，请继续查询原单',
+          () => error = e is AuthFailure ? e.message : '暂未确认付款结果，请继续查询原单',
         );
       }
     } finally {
       if (mounted) setState(() => busy = false);
     }
-    if (mounted && booking?.status == 'pending') await _prepare();
   }
 
   String money(int amount) => '¥${moneyAmount((amount / 100))}';
@@ -371,7 +381,9 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                   : b!.payableMinor == 0
                   ? '确认免费报名'
                   : '确认付款',
-              onPressed: busy ? null : _pay,
+              onPressed: busy
+                  ? null
+                  : (uncertain ? () => _checkPayment() : _pay),
             )
           : null,
       body: ListView(
@@ -434,9 +446,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
             TextButton(
               onPressed: busy
                   ? null
-                  : (b?.status == 'paying'
-                        ? () => _checkWechat()
-                        : (uncertain ? _pay : _prepare)),
+                  : (_needsPaymentCheck ? () => _checkPayment() : _prepare),
               child: Text('$error · 重试'),
             ),
           if (b?.status == 'paid')
@@ -447,7 +457,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                   builder: (_) => TogetherTicketPage(
                     party: party,
                     removalRepository: widget.repository,
-                    reload: () => widget.repository.admission(party.ref),
+                    reload: widget.repository.admission,
                   ),
                 ),
               ),
@@ -455,9 +465,9 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
           else if (b?.status == 'paying') ...[
             const Text('正在核对微信付款，名额和选用权益暂时保留。'),
             const SizedBox(height: 12),
-            reservationButton('查询付款结果', busy ? null : () => _checkWechat()),
+            reservationButton('查询付款结果', busy ? null : () => _checkPayment()),
             TextButton(
-              onPressed: busy ? null : () => _checkWechat(cancel: true),
+              onPressed: busy ? null : () => _checkPayment(cancel: true),
               child: const Text('取消本次微信付款'),
             ),
           ] else if (pending) ...[

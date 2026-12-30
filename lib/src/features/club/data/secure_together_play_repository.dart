@@ -374,6 +374,7 @@ class SecureTogetherPlayRepository
           ? _text(r['assignedTable'])
           : null,
       admissionUsed: bookingStatus == 'paid' && r['admissionUsed'] == true,
+      admissionUnavailable: r['admissionUnavailable'] == true,
       bookingStatus: bookingStatus as String?,
       bookingRef: r['myBookingRef'] == null ? null : _ref(r['myBookingRef']),
       bookingPayableMinor: r['myPayableCents'] == null
@@ -563,37 +564,42 @@ class SecureTogetherPlayRepository
   }
 
   @override
-  Future<TogetherParty> admission(String ref) async {
+  Future<TogetherParty> admission(String ref, {bool statusOnly = false}) async {
+    _ref(ref);
     final session = await readSession();
     final identity = _identity(session);
-    final party = await detail(ref);
-    if (_identity(await readSession()) != identity) {
-      throw const AuthFailure('SESSION_EXPIRED', '登录状态已变化');
-    }
-    if (!party.hasAdmissionTicket) {
-      throw const AuthFailure('TOGETHER_PAID_ADMISSION_REQUIRED', '请先完成报名付款');
-    }
-    if (party.admissionUsed) return party;
     final result = await _call(
       'K261004001989',
-      {'partyRef': ref},
+      {'partyRef': ref, 'ticketPage': true, if (statusOnly) 'statusOnly': true},
       session!,
       identity,
     );
+    final party = _party(result['item']);
     final number = _ref(result['ticketNumber']);
-    if (party.ticketNumber != null && number != party.ticketNumber) _invalid();
+    if (result['partyRef'] != ref ||
+        party.ref != ref ||
+        party.bookingRef != number ||
+        (party.ticketNumber != null && number != party.ticketNumber) ||
+        !const {
+          'paid',
+          'cancelled',
+          'refunded',
+        }.contains(party.bookingStatus)) {
+      _invalid();
+    }
+    if (statusOnly ||
+        party.admissionUnavailable ||
+        !party.hasActiveTicket ||
+        (result['admissionCode'] == null && result['expiresAt'] == null)) {
+      return party.withAdmission(number: number);
+    }
     final code = _text(result['admissionCode']);
     final expires = _date(result['expiresAt']);
-    if (result['partyRef'] != ref ||
-        !RegExp(r'^KCTICKET1:[A-Za-z0-9_-]{43}$').hasMatch(code) ||
+    if (!RegExp(r'^KCTICKET1:[A-Za-z0-9_-]{43}$').hasMatch(code) ||
         !expires.isAfter(DateTime.now().toUtc())) {
       _invalid();
     }
-    return party.withAdmission(
-      number: _ref(result['ticketNumber']),
-      code: code,
-      expiresAt: expires,
-    );
+    return party.withAdmission(number: number, code: code, expiresAt: expires);
   }
 
   Future<Map> _removal(Map<String, dynamic> params) async {
@@ -746,10 +752,13 @@ class SecureTogetherPlayRepository
     TogetherBooking booking, {
     required String action,
     required String storeRef,
-    int coins = 0,
+    String expectedMethod = 'wechat',
+    int? coins,
     TogetherCoupon? coupon,
   }) async {
-    if (!['prepare', 'query', 'cancel'].contains(action) || coins < 0) {
+    if (!['prepare', 'query', 'cancel'].contains(action) ||
+        (action != 'query' && expectedMethod != 'wechat') ||
+        (coins ?? 0) < 0) {
       _invalid();
     }
     final session = await readSession();
@@ -761,7 +770,7 @@ class SecureTogetherPlayRepository
         'bookingRef': booking.ref,
         if (action == 'prepare') ...{
           'expectedCents': booking.payableMinor.toString(),
-          'coins': coins.toString(),
+          'coins': (coins ?? 0).toString(),
           if (coupon != null)
             'coupon': {
               'itemRef': coupon.ref,
@@ -787,18 +796,29 @@ class SecureTogetherPlayRepository
       final receipt = result['receipt'];
       if (receipt is! Map ||
           receipt['bookingRef'] != booking.ref ||
+          receipt['paymentRef'] != booking.ref ||
           receipt['partyRef'] != booking.partyRef ||
           receipt['storeRef'] != storeRef ||
-          receipt['method'] != 'wechat' ||
+          receipt['method'] != expectedMethod ||
           receipt['currency'] != 'CNY' ||
           _money(receipt['totalCents']) != booking.payableMinor) {
+        _invalid();
+      }
+      // A reopened WeChat order has no local snapshot of the original discounts.
+      if (coins != null &&
+          (_money(receipt['coinsUsed']) != coins ||
+              _money(receipt['couponDiscountCents'] ?? '0') !=
+                  (coupon?.discountMinor ?? 0) ||
+              (coupon != null &&
+                  (receipt['coupon'] is! Map ||
+                      receipt['coupon']['itemRef'] != coupon.ref)))) {
         _invalid();
       }
     }
     Map<String, String>? payment;
     if (result['payment'] != null) {
       final raw = result['payment'];
-      if (status != 'paying' || raw is! Map) _invalid();
+      if (action != 'prepare' || status != 'paying' || raw is! Map) _invalid();
       payment = {};
       for (final key in [
         'appId',

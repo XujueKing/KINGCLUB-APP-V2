@@ -283,6 +283,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    'expired unpaid records close while outstanding payments remain queryable',
+    (tester) async {
+      final repo = Feed();
+      for (final status in ['pending', 'paying']) {
+        repo.sessions['future'] = old.fixture(
+          theme: '历史活动',
+          state: TogetherJoinState.closed,
+          bookingStatus: status,
+          bookingRef: 'expired-order',
+          bookingPayableMinor: 9900,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: TogetherMemberActivityPage(
+              key: ValueKey(status),
+              view: TogetherFeedView.purchases,
+              repository: repo,
+              onAdmission: (_) async {},
+              onJoin: (_) async {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('历史活动'));
+        await tester.pumpAndSettle();
+        expect(find.text('继续付款'), findsNothing);
+        expect(find.text('待付款'), findsNothing);
+        expect(
+          find.text(status == 'pending' ? '已截止 · 未完成报名' : '核对付款'),
+          findsOneWidget,
+        );
+      }
+    },
+  );
+
   testWidgets('cancelled Friday bookings reflect the actual refund state', (
     tester,
   ) async {

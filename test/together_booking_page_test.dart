@@ -79,10 +79,11 @@ void main() {
   });
 
   testWidgets(
-    'lost payment response retries unchanged payment and returns after confirmation',
+    'lost store balance response queries the original booking without another debit',
     (tester) async {
       final party = fixture();
       final payments = <Map<String, dynamic>>[];
+      final checks = <Map<String, dynamic>>[];
       final repo = SecureTogetherPlayRepository(
         readSession: () async => {
           'account': {'userAccount': 'member'},
@@ -117,22 +118,28 @@ void main() {
               },
             };
           }
-          expect(id, 'K261004001991');
-          payments.add(Map.from(params));
-          if (payments.length == 1) throw StateError('response lost');
+          if (id == 'K261004001991') {
+            payments.add(Map.from(params));
+            throw StateError('response lost');
+          }
+          expect(id, 'K261004001995');
+          checks.add(Map.from(params));
           return {
             'result': {
               'bookingRef': 'booking',
-              'paymentRef': 'booking',
-              'partyRef': party.ref,
-              'storeRef': party.storeRef,
-              'currency': 'CNY',
-              'method': 'store_balance',
-              'totalCents': '1000',
-              'coinsUsed': '0',
-              'couponDiscountCents': '500',
-              'coupon': {'itemRef': 'coupon'},
-              'replayed': true,
+              'status': 'paid',
+              'receipt': {
+                'bookingRef': 'booking',
+                'paymentRef': 'booking',
+                'partyRef': party.ref,
+                'storeRef': party.storeRef,
+                'currency': 'CNY',
+                'method': 'store_balance',
+                'totalCents': '1000',
+                'coinsUsed': '0',
+                'couponDiscountCents': '500',
+                'coupon': {'itemRef': 'coupon'},
+              },
             },
           };
         },
@@ -179,9 +186,10 @@ void main() {
       await tester.ensureVisible(find.text('核对原付款结果'));
       await tester.tap(find.text('核对原付款结果'));
       await tester.pumpAndSettle();
-      expect(payments.length, 2);
-      expect(payments.first, payments.last);
-      expect(payments.first['coupon'], {
+      expect(checks, [
+        {'bookingRef': 'booking', 'action': 'query'},
+      ]);
+      expect(payments.single['coupon'], {
         'itemRef': 'coupon',
         'expectedDiscountCents': '500',
       });

@@ -21,36 +21,51 @@ void main() {
     payableMinor: 1000,
   );
 
-  test(
-    'query sends only original booking and rejects mismatched paid receipt',
-    () async {
-      final repo = SecureTogetherPlayRepository(
-        readSession: () async => session,
-        request: (id, params, _) async {
-          expect(id, 'K261004001995');
-          expect(params, {'action': 'query', 'bookingRef': 'booking'});
-          return {
-            'result': {
-              'bookingRef': 'booking',
-              'status': 'paid',
-              'receipt': {
-                'bookingRef': 'booking',
-                'partyRef': 'party',
-                'storeRef': 'another-store',
-                'method': 'wechat',
-                'currency': 'CNY',
-                'totalCents': '1000',
-              },
-            },
-          };
-        },
-      );
-      await expectLater(
-        repo.wechatBooking(booking, action: 'query', storeRef: 'store'),
-        throwsA(anything),
-      );
-    },
-  );
+  test('query only sends the booking and verifies the original store, method and discount', () async {
+    final receipt = {
+      'bookingRef': booking.ref,
+      'paymentRef': booking.ref,
+      'partyRef': booking.partyRef,
+      'storeRef': 'another-store',
+      'method': 'wechat',
+      'currency': 'CNY',
+      'totalCents': '1000',
+      'coinsUsed': '0',
+    };
+    final repo = SecureTogetherPlayRepository(
+      readSession: () async => session,
+      request: (id, params, _) async {
+        expect(id, 'K261004001995');
+        expect(params, {'action': 'query', 'bookingRef': 'booking'});
+        return {
+          'result': {
+            'bookingRef': booking.ref,
+            'status': 'paid',
+            'receipt': receipt,
+          },
+        };
+      },
+    );
+    await expectLater(
+      repo.wechatBooking(booking, action: 'query', storeRef: 'store'),
+      throwsA(anything),
+    );
+    Future<TogetherWechatResult> checkBalance() => repo.wechatBooking(
+      booking,
+      action: 'query',
+      storeRef: 'store',
+      expectedMethod: 'platform_cash',
+      coins: 10,
+    );
+    receipt['storeRef'] = 'store';
+    receipt['coinsUsed'] = '10';
+    await expectLater(checkBalance(), throwsA(anything));
+    receipt['method'] = 'platform_cash';
+    receipt['coinsUsed'] = '0';
+    await expectLater(checkBalance(), throwsA(anything));
+    receipt['coinsUsed'] = '10';
+    expect((await checkBalance()).status, 'paid');
+  });
 
   test(
     'prepare preserves coupon and coins and does not treat SDK payload as paid',
@@ -134,7 +149,7 @@ void main() {
   );
 
   testWidgets(
-    'reopening paying booking locks methods until server confirms cancellation',
+    'reopening locks methods until cancellation and a lost retry only polls the original booking',
     (tester) async {
       final party = fixture();
       var status = 'paying';
@@ -169,6 +184,7 @@ void main() {
           expect(id, 'K261004001995');
           actions.add(params['action'] as String);
           if (params['action'] == 'cancel') status = 'pending';
+          if (params['action'] == 'prepare') throw StateError('response lost');
           return {
             'result': {'bookingRef': 'booking', 'status': status},
           };
@@ -190,6 +206,18 @@ void main() {
       expect(actions, ['query', 'cancel']);
       expect(find.byType(DropdownButton<String>), findsOneWidget);
       expect(find.textContaining('尚未扣款或占位'), findsOneWidget);
+      await tester.tap(find.text('本店储值（本金及可用赠送额）'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('微信支付').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认付款'));
+      await tester.pumpAndSettle();
+      expect(find.text('核对原付款结果'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(actions, ['query', 'cancel', 'prepare', 'query']);
+      expect(find.text('确认付款'), findsOneWidget);
+      expect(find.text('查看入场券'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
