@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kingclub/src/features/club/data/together_activity_invite.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
 import 'package:kingclub/src/features/club/data/together_store.dart';
@@ -45,6 +46,10 @@ TogetherParty fixture({
   int capacity = 10,
   int count = 3,
   int day = 2,
+  int year = 2026,
+  bool bookingUnavailable = false,
+  bool scheduleOnly = false,
+  List<({String ref, DateTime startsAt})> sessions = const [],
   String? assignedTable,
   String? ticketNumber,
   String? admissionCode,
@@ -79,8 +84,11 @@ TogetherParty fixture({
   bookingRef: bookingRef,
   bookingStatus: bookingStatus,
   bookingPayableMinor: bookingPayableMinor,
-  startsAt: DateTime(2026, 10, day, 21),
-  endsAt: DateTime(2026, 10, day + 1, 2),
+  startsAt: DateTime(year, 10, day, 21),
+  endsAt: DateTime(year, 10, day + 1, 2),
+  bookingUnavailable: bookingUnavailable,
+  scheduleOnly: scheduleOnly,
+  sessions: sessions,
   hostName: '样例发起人',
   cardKicker: cardKicker,
   cardLayout: cardLayout,
@@ -126,6 +134,35 @@ class Repository implements TogetherPlayRepository {
 }
 
 void main() {
+  test('copied Friday links and chat invitations keep the same session', () {
+    final slot = fixture().scheduleAt((
+      ref: 'source-slot',
+      startsAt: DateTime(2027, 1, 8, 20),
+    ));
+    expect(slot.ref, 'source-slot');
+    final invite = TogetherActivityInvite.fromParty(slot);
+    final parse = TogetherActivityInvite.fromMessage;
+    expect(parse(invite.publicLink)?.ref, slot.ref);
+    expect(parse(invite.link)?.ref, slot.ref);
+    final chat = parse(invite.message(note: '周五见'));
+    expect(chat?.ref, slot.ref);
+    expect(chat?.note, '周五见');
+    final shared = parse(
+      [
+        invite.title,
+        invite.schedule,
+        invite.store,
+        invite.publicLink,
+      ].join('\r\n'),
+    );
+    expect(shared?.ref, slot.ref);
+    expect(shared?.schedule, invite.schedule);
+    expect(
+      parse(invite.publicLink.replaceFirst('api.wuyexin.cn', 'example.org')),
+      isNull,
+    );
+  });
+
   test(
     'editorial headline balances Chinese titles without a one-character orphan',
     () {

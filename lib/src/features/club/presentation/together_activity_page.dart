@@ -43,7 +43,8 @@ Future<void> openTogetherStore(
                 !next.hasEnded &&
                 next.canAct &&
                 !next.hasAdmissionTicket &&
-                !showFridayInvitationReview(next.theme)) {
+                !next.bookingClosed &&
+                !next.weeklyFriday) {
               await onJoin(next);
               return;
             }
@@ -230,8 +231,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   final _weeks = ScrollController();
   final _loadedWeeks = <String, TogetherParty>{};
   late TogetherParty _party = widget.party;
-  bool get _weekly => _party.theme.trim() == fridayInvitationReviewTitle;
-  bool get _invitationReview => showFridayInvitationReview(_party.theme);
+  bool get _weekly => _party.weeklyFriday;
+  bool get _invitationReview =>
+      _party.merchantHost && showFridayInvitationReview(_party.theme);
   FridayInvitationReviewBookings? _reviewBookings;
   List<int> _reviewRegisteredWeeks = const [];
   int _reviewWeek = 0;
@@ -332,13 +334,18 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
 
   Future<void> _load([String? target]) async {
     final ref = target ?? _party.ref;
+    final switchingWeek = ref != _party.ref;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final value = await widget.repository.detail(ref);
-      if (value.ref != ref) throw StateError('Activity mismatch');
+      if (value.ref != ref ||
+          switchingWeek &&
+              (!value.weeklyFriday || value.storeRef != _party.storeRef)) {
+        throw StateError('Activity mismatch');
+      }
       if (!mounted) return;
       setState(() {
         _party = value;
@@ -351,23 +358,42 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
         widget.onViewed();
       }
     } catch (_) {
-      if (mounted && !_party.scheduleOnly) {
-        setState(() => _error = '暂时无法加载活动详情');
+      if (!mounted) return;
+      if (switchingWeek && _weeks.hasClients) {
+        _weeks.jumpTo(
+          _party.ref == widget.party.ref ? 0 : _weeks.position.maxScrollExtent,
+        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('切换失败，已返回原场次，请重新滑动')));
+      } else {
+        setState(() {
+          _loaded = false;
+          _error = '暂时无法加载活动详情';
+        });
       }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
+  bool get _ready =>
+      _loaded &&
+      !_loading &&
+      !_acting &&
+      !_party.hasEnded &&
+      !_party.activityCancelled;
+
+  bool get _canJoin =>
+      _ready &&
+      !_party.hasAdmissionTicket &&
+      (_party.bookingStatus == 'paying' ||
+          _party.canAct ||
+          _party.scheduleOnly &&
+              _party.bookingOpen &&
+              _party.eligible != false);
+
   Future<void> _join() async {
-    if (_acting ||
-        !_loaded ||
-        _loading ||
-        _party.hasEnded ||
-        !_party.canAct ||
-        _party.hasAdmissionTicket) {
-      return;
-    }
+    if (!_canJoin) return;
     setState(() => _acting = true);
     try {
       await widget.onJoin(_party);
@@ -544,24 +570,39 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
     if (next != _reviewWeek) setState(() => _reviewWeek = next);
   }
 
-  String get _reserveLabel => _party.hasAdmissionTicket
-      ? '已预定'
-      : _party.state == TogetherJoinState.pendingPayment
-      ? '继续付款'
-      : '预定';
-  VoidCallback? get _reserveAction =>
-      !_loaded ||
-          _acting ||
-          _loading ||
-          _party.hasEnded ||
-          _party.activityCancelled
-      ? null
-      : _party.hasAdmissionTicket
-      ? () => widget.onAdmission(_party)
-      : _reserve;
+  String _reserveLabel(TogetherParty party) {
+    if (party.hasAdmissionTicket) return '已预定';
+    if (party.activityCancelled) return '已取消';
+    if (party.bookingStatus == 'paying') return '核对付款';
+    if (party.bookingClosed) return '已截止';
+    if (party.bookingUnavailable) return '待定桌';
+    return switch (party.actionState) {
+      TogetherJoinState.available => '预定',
+      TogetherJoinState.pendingPayment => '继续付款',
+      _ => party.actionLabel,
+    };
+  }
+
+  VoidCallback? get _reserveAction {
+    if (_ready && _party.hasAdmissionTicket) {
+      return () => widget.onAdmission(_party);
+    }
+    if (!_canJoin) return null;
+    return _party.bookingStatus == 'paying' ? _join : _reserve;
+  }
+
+  bool _checkSaleOpen() {
+    if (!_party.bookingClosed) return true;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('本场预定已截止')));
+    return false;
+  }
 
   Future<void> _reserve() async {
-    final event = TogetherActivityInvite.fromParty(_party);
+    if (!_checkSaleOpen()) return;
+    final party = _party;
+    final event = TogetherActivityInvite.fromParty(party);
     final poster = event.artwork;
     final proceed = await showModalBottomSheet<bool>(
       context: context,
@@ -648,7 +689,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                 children: [
                   const Expanded(child: Text('1 人 · 入场费用')),
                   Text(
-                    _party.priceLabel,
+                    party.priceLabel,
                     style: const TextStyle(
                       fontSize: 20,
                       color: Color(0xffd6c3aa),
@@ -659,7 +700,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
               ),
               const SizedBox(height: 10),
               const Text(
-                '周四随机配桌，每桌 5 男 5 女。周五中午 12 点可在「我的订单」查看卡座和入场码。',
+                '预定成功后，可在「我的订单」查看入场券和座位安排。',
                 style: TextStyle(color: Colors.white70, height: 1.6),
               ),
               const SizedBox(height: 20),
@@ -673,26 +714,9 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
         ),
       ),
     );
-    if (!mounted || proceed != true) return;
-    if (_party.scheduleOnly) {
-      setState(() => _acting = true);
-      try {
-        await widget.onJoin(_party);
-        if (mounted) await _load();
-      } finally {
-        if (mounted) setState(() => _acting = false);
-      }
-    } else if (_party.canAct && !_party.hasAdmissionTicket) {
-      await _join();
-    } else if (!_party.hasAdmissionTicket) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _party.eligibilityReasons.firstOrNull ?? _party.actionLabel,
-          ),
-        ),
-      );
-    }
+    if (!mounted || proceed != true || party.ref != _party.ref) return;
+    if (!_checkSaleOpen()) return;
+    await _join();
   }
 
   static final _reserveStyle = FilledButton.styleFrom(
@@ -730,7 +754,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       actionLabel: _invitationReview
           ? (reviewRegistered ? '已报名' : '报名')
           : _weekly && !_party.hasEnded
-          ? _reserveLabel
+          ? _reserveLabel(_party)
           : switch (_party.actionState) {
               TogetherJoinState.joined => '已报名',
               TogetherJoinState.cancelled => _party.actionLabel,
@@ -744,26 +768,19 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                 : null)
           : _weekly
           ? _reserveAction
-          : _loaded &&
-                !_loading &&
-                !_acting &&
-                !_party.hasEnded &&
-                _party.canAct &&
-                !_party.hasAdmissionTicket
+          : _canJoin
           ? _join
           : null,
     );
     if (!_invitationReview) {
       if (!_weekly || _party.hasEnded) return card;
-      final start = widget.party.startsAt;
+      final first = _loadedWeeks[widget.party.ref] ?? widget.party;
+      final start = first.startsAt;
       final sessions = [
         for (final p in widget.feed)
-          if (p.storeRef == widget.party.storeRef &&
-              p.theme == widget.party.theme &&
-              !p.hasEnded)
+          if (p.storeRef == first.storeRef && p.weeklyFriday && !p.hasEnded)
             (ref: p.ref, startsAt: p.startsAt),
-        ...widget.party.sessions,
-        ..._party.sessions,
+        ...first.sessions,
       ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
       final next = sessions
           .where(
@@ -776,8 +793,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
       final second =
           _loadedWeeks[next.ref] ??
           widget.feed.where((p) => p.ref == next.ref).firstOrNull ??
-          widget.party.scheduleAt(next.startsAt);
-      final onSecond = _party.startsAt.isAfter(start);
+          first.scheduleAt(next);
+      final onSecond = _party.ref == next.ref;
       return LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
@@ -796,7 +813,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                         showAction: true,
                         blurFooter: false,
                         kickerLabel: togetherActivityDateLabel(event.startsAt),
-                        actionLabel: event.hasAdmissionTicket ? '已预定' : '预定',
+                        actionLabel: _reserveLabel(event),
                         onAction: () {},
                       ),
                     ),
@@ -808,19 +825,8 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                 return false;
               }
               final forward = notice.metrics.pixels > width / 2;
-              if (forward == onSecond) return false;
-              final target = forward
-                  ? second
-                  : _loadedWeeks[widget.party.ref] ?? widget.party;
-              if (target.scheduleOnly &&
-                  target.ref == (forward ? next.ref : widget.party.ref)) {
-                setState(() {
-                  _party = target;
-                  _error = null;
-                });
-              } else {
-                _load(forward ? next.ref : widget.party.ref);
-              }
+              if (_loading || forward == onSecond) return false;
+              _load(forward ? next.ref : first.ref);
               return false;
             },
             child: SingleChildScrollView(
@@ -832,10 +838,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                   : const PageScrollPhysics(),
               child: Row(
                 children: [
-                  pageCard(
-                    _loadedWeeks[widget.party.ref] ?? widget.party,
-                    !onSecond,
-                  ),
+                  pageCard(first, !onSecond),
                   pageCard(second, onSecond),
                 ],
               ),
@@ -915,7 +918,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                             minimumSize: const Size(0, 48),
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: _loading || _acting
+                          onPressed: !_loaded || _loading || _acting
                               ? null
                               : () =>
                                     activity_sharing.showLiveActivityInvitation(
@@ -935,7 +938,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                         child: FilledButton(
                           style: _reserveStyle,
                           onPressed: _reserveAction,
-                          child: Text(_reserveLabel),
+                          child: Text(_reserveLabel(_party)),
                         ),
                       ),
                     ],
@@ -1026,6 +1029,14 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
+                              ],
+                              if (_weekly &&
+                                  _party.bookingUnavailable &&
+                                  !_party.bookingClosed &&
+                                  !_party.hasAdmissionTicket &&
+                                  _party.bookingStatus != 'paying') ...[
+                                const Text('门店确认桌台后开放预定'),
+                                const SizedBox(height: 16),
                               ],
                               if (_invitationReview)
                                 TogetherInvitationReview(

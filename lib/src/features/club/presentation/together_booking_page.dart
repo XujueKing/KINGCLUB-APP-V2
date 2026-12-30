@@ -16,7 +16,6 @@ import '../../../core/design_system/king_checkout.dart';
 import '../../../core/design_system/king_components.dart';
 import '../data/secure_together_play_repository.dart';
 import '../data/together_play.dart';
-import '../data/friday_invitation_review_bookings.dart';
 import 'reservation_components.dart';
 import 'together_play_page.dart' show togetherTimeRange;
 import 'together_ticket_page.dart';
@@ -186,7 +185,23 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         _checkWechat();
       }
     });
-    _prepare();
+    final party = widget.party;
+    if (party.bookingStatus == 'paying' &&
+        party.bookingRef != null &&
+        party.bookingPayableMinor != null) {
+      // A payment in progress already holds its seat. Verify it even after sales close.
+      booking = TogetherBooking(
+        ref: party.bookingRef!,
+        partyRef: party.ref,
+        status: 'paying',
+        basePriceMinor: party.bookingPayableMinor!,
+        ageSurchargeMinor: 0,
+        payableMinor: party.bookingPayableMinor!,
+      );
+      _checkWechat();
+    } else {
+      _prepare();
+    }
   }
 
   Future<void> _prepare() async {
@@ -210,6 +225,10 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         requestRef: requestRef,
         seatChoice: seatChoice,
       );
+      if (widget.party.bookingRef != null &&
+          result.ref != widget.party.bookingRef) {
+        throw const AuthFailure('TOGETHER_BOOKING_CHANGED', '订单已变化，请返回刷新');
+      }
       final available = result.status == 'pending'
           ? await widget.repository.coupons(result, widget.party.storeRef)
           : <TogetherCoupon>[];
@@ -293,6 +312,13 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
         action: cancel ? 'cancel' : 'query',
         storeRef: widget.party.storeRef,
       );
+      if (!mounted) return;
+      if (widget.party.bookingStatus == 'paying' &&
+          result.status == 'pending') {
+        // Return to the refreshed order before choosing a seat or paying again.
+        Navigator.pop(context);
+        return;
+      }
       _applyWechat(result);
     } catch (e) {
       if (mounted) {
@@ -324,9 +350,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
       backgroundColor: kingCheckoutBackground,
       appBar: kingAppBar(
         context: context,
-        title: Text(
-          party.theme.trim() == fridayInvitationReviewTitle ? '确认付款' : '确认报名',
-        ),
+        title: Text(party.weeklyFriday ? '确认付款' : '确认报名'),
         backgroundColor: kingCheckoutBackground,
         foregroundColor: Colors.white,
         leading: KingBackButton(onPressed: () => Navigator.pop(context)),
@@ -374,7 +398,10 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                     onPressed: busy ? null : _changeSeat,
                     child: const Text('重新选择座位'),
                   ),
-                if (b != null) ...[
+                if (b?.status == 'paying') ...[
+                  const Divider(color: Colors.white12),
+                  reservationRow('原单优惠前金额', money(b!.payableMinor)),
+                ] else if (b != null) ...[
                   const Divider(color: Colors.white12),
                   reservationRow('入场费用', money(b.basePriceMinor)),
                   if (b.ageSurchargeMinor > 0)

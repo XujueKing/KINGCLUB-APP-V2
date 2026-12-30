@@ -304,6 +304,10 @@ class SecureTogetherPlayRepository
     return TogetherParty(
       ref: _ref(r['ref']),
       theme: _text(r['theme']),
+      weeklyFriday: r['weeklyFriday'] as bool?,
+      scheduleOnly: r['scheduleOnly'] == true,
+      bookingUnavailable: r['bookingUnavailable'] == true,
+      showAfterEnd: r['showAfterEnd'] == true,
       cityCode: _ref(r['cityCode']),
       cityName: '',
       storeRef: _ref(r['storeRef']),

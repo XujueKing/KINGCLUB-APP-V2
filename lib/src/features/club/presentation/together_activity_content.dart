@@ -105,21 +105,18 @@ class FridayRoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final slots = List<TogetherParticipant?>.filled(16, null, growable: true);
-    var male = 0, female = 8;
-    for (final member in party.participants) {
-      if (member.gender == TogetherGender.male && male < 8) {
-        slots[male++] = member;
-      } else if (member.gender == TogetherGender.female && female < 16) {
-        slots[female++] = member;
-      } else {
-        slots.add(member);
-      }
+    // A partial public roster cannot identify which positions are vacant.
+    if (party.participantCount > party.participants.length) {
+      return TogetherPublicRoster(party: party);
     }
+    final slots = {
+      for (final (i, member) in party.participants.indexed)
+        member.seatIndex ?? i: member,
+    };
     return TogetherActivityRoster(
       key: ValueKey(party.ref),
       date: togetherActivityDateLabel(party.startsAt),
-      length: slots.length,
+      length: party.capacity,
       avatar: (index, size) {
         final member = slots[index];
         if (member != null) {
@@ -155,7 +152,13 @@ class FridayRoster extends StatelessWidget {
                   ),
           );
         }
-        final boy = index < 8;
+        if (party.seatGenders.isEmpty) {
+          return TogetherMemberAvatar(
+            size: size,
+            borderRadius: BorderRadius.zero,
+          );
+        }
+        final boy = party.seatGenders[index] == TogetherGender.male;
         return ColoredBox(
           color: boy ? const Color(0xff262e41) : const Color(0xff3d2836),
           child: Center(

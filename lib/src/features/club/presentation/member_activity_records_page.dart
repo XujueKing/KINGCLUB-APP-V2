@@ -14,6 +14,7 @@ import '../data/together_feed.dart';
 import '../data/together_play.dart';
 import 'reservation_discovery_page.dart';
 import 'together_activity_page.dart';
+import 'together_booking_page.dart';
 
 class MemberActivityReservationsPage extends StatelessWidget {
   const MemberActivityReservationsPage({super.key, required this.onBack});
@@ -135,7 +136,8 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
     final status = party.bookingStatus;
     if (widget.consumptionOnly) {
       if (status == 'pending' || status == 'paying') {
-        return !party.hasEnded && party.bookingPayableMinor != null;
+        return (status == 'paying' || !party.bookingClosed) &&
+            party.bookingPayableMinor != null;
       }
       return (status == 'paid' || status == 'refunded') &&
           (party.bookingPayableMinor ?? 0) > 0;
@@ -197,8 +199,21 @@ class _MemberActivityRecordsState extends State<MemberActivityRecords> {
                     party: party,
                     consumptionOnly: widget.consumptionOnly,
                     onOpen: () async {
-                      if (party.bookingStatus == 'pending' ||
-                          party.bookingStatus == 'paying') {
+                      final repository = _repository;
+                      if (party.bookingStatus == 'paying' &&
+                          repository is SecureTogetherPlayRepository) {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => TogetherBookingPage(
+                              party: party,
+                              repository: repository,
+                            ),
+                          ),
+                        );
+                        if (mounted) await _load();
+                        return;
+                      }
+                      if (party.bookingStatus == 'pending') {
                         await openInvitedTogetherActivity(context, party.ref);
                         if (mounted) await _load();
                         return;

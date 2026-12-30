@@ -47,14 +47,14 @@ class TogetherActivityInvite {
 
   final String ref, title, schedule, store, note;
   final String? artwork, storeLogo;
-  String get publicLink =>
-      'https://api.wuyexin.cn/kingclub-v2/activity/v1/$ref';
-
+  static const _publicBase = 'https://api.wuyexin.cn/kingclub-v2/activity/v1/';
+  static const _appBase = 'kingclub://activity/v1/';
+  String get publicLink => '$_publicBase$ref';
+  String get link => '$_appBase$ref';
   static final _reference = RegExp(
-    r'^kingclub://activity/v1/([A-Za-z0-9_-]{1,64})$',
+    '^(?:${RegExp.escape(_appBase)}|${RegExp.escape(_publicBase)})'
+    r'([A-Za-z0-9_-]{1,64})$',
   );
-
-  String get link => 'kingclub://activity/v1/$ref';
 
   String message({String note = ''}) => [
     'KINGCLUB 活动邀请',
@@ -66,8 +66,10 @@ class TogetherActivityInvite {
   ].join('\n');
 
   static TogetherActivityInvite? fromMessage(String message) {
-    if (!message.startsWith('KINGCLUB 活动邀请\n')) {
-      final link = _reference.firstMatch(message);
+    if (!message.contains('activity/v1/')) return null;
+    final lines = message.trim().replaceAll('\r\n', '\n').split('\n');
+    if (lines.length == 1) {
+      final link = _reference.firstMatch(lines.single);
       return link == null
           ? null
           : TogetherActivityInvite(
@@ -77,16 +79,21 @@ class TogetherActivityInvite {
               store: '',
             );
     }
-    final lines = message.split('\n');
-    if (lines.length < 5 || lines[1].isEmpty || lines[2].isEmpty) return null;
-    final match = _reference.firstMatch(lines[4]);
+    // The system share sheet omits the chat heading and ends with the public URL.
+    if (lines.length >= 5 && lines.first == 'KINGCLUB 活动邀请') {
+      lines.removeAt(0);
+    } else if (lines.length != 4 || !lines.last.startsWith(_publicBase)) {
+      return null;
+    }
+    if (lines[0].isEmpty || lines[1].isEmpty) return null;
+    final match = _reference.firstMatch(lines[3]);
     if (match == null) return null;
     return TogetherActivityInvite(
       ref: match[1]!,
-      title: lines[1],
-      schedule: lines[2],
-      store: lines[3],
-      note: lines.skip(5).join('\n'),
+      title: lines[0],
+      schedule: lines[1],
+      store: lines[2],
+      note: lines.skip(4).join('\n'),
     );
   }
 }

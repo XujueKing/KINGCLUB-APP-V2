@@ -12,12 +12,10 @@ import '../../../core/design_system/king_notice.dart';
 import '../../../core/session/member_qr_memory.dart';
 import '../../../core/session/secure_session_store.dart';
 import '../data/together_feed.dart';
-import '../data/friday_invitation_review_bookings.dart';
 import '../data/together_play.dart';
 import '../data/together_read_history.dart';
 import '../data/together_store.dart';
 import 'together_activity_page.dart';
-import 'together_invitation_review.dart';
 import 'together_play_page.dart';
 
 class TogetherTodayPage extends StatefulWidget {
@@ -53,7 +51,6 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
   final _seen = <String>{};
   final _cardKeys = <String, GlobalKey>{};
   List<TogetherParty> _items = [];
-  List<TogetherParty> _fridays = [];
   TogetherReadHistory? _readHistory;
   File? _avatar;
   ImageProvider? _viewerAvatar;
@@ -154,70 +151,6 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
       if (!mounted || epoch != _epoch) return;
       final active = result.items.where((p) => p.visibleInFeed).toList();
       final previous = more ? _items : <TogetherParty>[];
-      final expired = result.items.where(
-        (p) => p.hasEnded && p.theme.trim() == fridayInvitationReviewTitle,
-      );
-      if (_date == null && expired.isNotEmpty) {
-        final old = expired.first;
-        if (![
-          ...previous,
-          ...active,
-        ].any((p) => p.storeRef == old.storeRef && p.theme == old.theme)) {
-          // Retained recommendations may point to a past session. Only the
-          // detail response is guaranteed to include linked session refs.
-          final source = old.sessions.isEmpty
-              ? await widget.repository.detail(old.ref)
-              : old;
-          final candidates =
-              source.sessions
-                  .where(
-                    (s) =>
-                        s.startsAt.isAfter(old.startsAt) &&
-                        s.startsAt.weekday == DateTime.friday &&
-                        s.startsAt
-                            .add(old.endsAt.difference(old.startsAt))
-                            .isAfter(DateTime.now()),
-                  )
-                  .toList()
-                ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
-          for (final session in candidates.take(2)) {
-            if (!mounted || epoch != _epoch) return;
-            final party = await widget.repository.detail(session.ref);
-            if (party.visibleInFeed &&
-                party.storeRef == old.storeRef &&
-                party.theme == old.theme) {
-              active.add(party);
-            }
-          }
-        }
-      }
-      if (!mounted || epoch != _epoch) return;
-      final series = [
-        ...active,
-        ...expired,
-      ].where((p) => p.theme.trim() == fridayInvitationReviewTitle);
-      if (_date == null &&
-          !more &&
-          series.isNotEmpty &&
-          !showFridayInvitationReview(series.first.theme)) {
-        final template = series.first;
-        final first = template.nextFridayStart(DateTime.now());
-        final dates = [first, first.add(const Duration(days: 7))];
-        final matching = series
-            .where((p) => p.storeRef == template.storeRef && p.visibleInFeed)
-            .toList();
-        _fridays = [
-          for (final date in dates)
-            matching
-                    .where((p) => DateUtils.isSameDay(p.startsAt, date))
-                    .firstOrNull ??
-                template.scheduleAt(date),
-        ];
-        active.removeWhere((p) => matching.contains(p));
-        active.add(_fridays.first);
-      } else if (!more) {
-        _fridays = [];
-      }
       setState(() {
         final ids = previous.map((p) => p.ref).toSet();
         _items = [...previous, ...active.where((p) => ids.add(p.ref))];
@@ -260,8 +193,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
         context,
         party: party,
         repository: widget.repository,
-        feed: [..._items, ..._fridays],
-        initialReadComplete: party.scheduleOnly,
+        feed: _items,
         viewerAvatar: _viewerAvatar,
         onJoin: (value) async {
           changed = true;
@@ -295,9 +227,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
   }
 
   Future<void> _action(TogetherParty party) async {
-    if (party.theme.trim() == fridayInvitationReviewTitle ||
-        party.hasEnded ||
-        !_seen.contains(party.ref)) {
+    if (party.weeklyFriday || party.hasEnded || !_seen.contains(party.ref)) {
       await _open(party);
       return;
     }
@@ -598,7 +528,7 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                 }
                 final party = _items[index];
                 final opensDetail =
-                    party.theme.trim() == fridayInvitationReviewTitle ||
+                    party.weeklyFriday ||
                     party.hasEnded ||
                     !_seen.contains(party.ref);
                 return Padding(
@@ -628,10 +558,16 @@ class _TogetherTodayPageState extends State<TogetherTodayPage>
                             showHeading: false,
                             showAction: true,
                             blurFooter: false,
-                            actionLabel:
-                                party.theme.trim() ==
-                                    fridayInvitationReviewTitle
-                                ? (party.hasAdmissionTicket ? '已预定' : '预定')
+                            actionLabel: party.weeklyFriday
+                                ? party.hasAdmissionTicket
+                                      ? '已预定'
+                                      : party.bookingStatus == 'paying'
+                                      ? '核对付款'
+                                      : party.bookingClosed
+                                      ? '已截止'
+                                      : party.bookingUnavailable
+                                      ? '查看'
+                                      : '预定'
                                 : opensDetail
                                 ? '查看'
                                 : '加入',
@@ -820,14 +756,20 @@ class _TogetherMemberActivityPageState
                               onPressed: () => widget.onAdmission(party),
                               child: const Text('查看入场券'),
                             ),
-                          if (party.actionState ==
-                              TogetherJoinState.pendingPayment)
+                          if (party.bookingStatus == 'paying' ||
+                              (party.actionState ==
+                                      TogetherJoinState.pendingPayment &&
+                                  party.bookingOpen))
                             TextButton(
                               onPressed: () async {
                                 await widget.onJoin(party);
                                 if (mounted) await _load();
                               },
-                              child: const Text('继续付款'),
+                              child: Text(
+                                party.bookingStatus == 'paying'
+                                    ? '核对付款'
+                                    : '继续付款',
+                              ),
                             ),
                         ],
                       ),

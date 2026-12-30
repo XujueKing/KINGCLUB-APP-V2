@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingclub/src/core/design_system/king_localizations.dart';
@@ -42,14 +43,17 @@ class Feed implements TogetherPlayRepository, TogetherFeedRepository {
     calls.add(view);
     filters.add(storeRef);
     return TogetherFeedPage([
-      old.fixture(
-        ref: 'future',
-        day: 30,
-        merchantHost: false,
-        state: ended ? TogetherJoinState.closed : TogetherJoinState.available,
-        cardLayout: compact ? 'compact' : 'editorial',
-        cardPublisher: cardPublisher,
-      ),
+      sessions['future'] ??
+          old.fixture(
+            ref: 'future',
+            day: 30,
+            merchantHost: false,
+            state: ended
+                ? TogetherJoinState.closed
+                : TogetherJoinState.available,
+            cardLayout: compact ? 'compact' : 'editorial',
+            cardPublisher: cardPublisher,
+          ),
       if (includeOther) old.fixture(ref: 'other', day: 30, merchantHost: false),
     ], null);
   }
@@ -485,22 +489,39 @@ void main() {
   testWidgets('Friday reservation replaces the matching placeholder in place', (
     tester,
   ) async {
-    Future<void> show(List<TogetherParticipant> members) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: FridayRoster(party: old.fixture(participants: members)),
-        ),
-      ),
-    );
+    Future<void> show(List<TogetherParticipant> members, {bool quota = true}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FridayRoster(
+                party: old.fixture(
+                  participants: members,
+                  seatGenders: quota
+                      ? [
+                          ...List.filled(5, TogetherGender.male),
+                          ...List.filled(5, TogetherGender.female),
+                        ]
+                      : const [],
+                ),
+              ),
+            ),
+          ),
+        );
+    await show([], quota: false);
+    expect(find.bySemanticsLabel('空位'), findsNWidgets(10));
     await show([]);
     final women = find.bySemanticsLabel('女生空位');
-    expect(women, findsNWidgets(8));
+    expect(women, findsNWidgets(5));
     final slot = tester.getCenter(women.first);
     await show([
-      const TogetherParticipant(name: '小雨', gender: TogetherGender.female),
+      const TogetherParticipant(
+        name: '小雨',
+        gender: TogetherGender.female,
+        seatIndex: 5,
+      ),
     ]);
-    expect(women, findsNWidgets(7));
-    expect(find.bySemanticsLabel('男生空位'), findsNWidgets(8));
+    expect(women, findsNWidgets(4));
+    expect(find.bySemanticsLabel('男生空位'), findsNWidgets(5));
     expect(tester.getCenter(find.bySemanticsLabel('小雨')), slot);
     await tester.tapAt(slot);
     await tester.pumpAndSettle();
@@ -510,9 +531,20 @@ void main() {
   testWidgets(
     'Friday schedule opens the original invitation sheet from the footer',
     (tester) async {
-      final party = old
-          .fixture(theme: fridayInvitationReviewTitle)
-          .scheduleAt(DateTime(2026, 12, 18, 20));
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      final party = old.fixture(theme: fridayInvitationReviewTitle).scheduleAt((
+        ref: 'friday-invite',
+        startsAt: DateTime(2026, 12, 18, 20),
+      ));
       await tester.pumpWidget(
         MaterialApp(
           theme: KingTheme.dark,
@@ -542,13 +574,58 @@ void main() {
       }
       await tester.tap(find.text('复制链接'));
       await tester.pumpAndSettle();
-      expect(find.text('本场尚未生成活动链接'), findsOneWidget);
+      expect(copied, TogetherActivityInvite.fromParty(party).publicLink);
+      expect(TogetherActivityInvite.fromMessage(copied!)?.ref, party.ref);
     },
   );
 
+  testWidgets(
+    'unconfirmed Friday stays readable and can switch to a paying order',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final feed = Feed();
+      feed.sessions['future'] = old.fixture(
+        ref: 'future',
+        theme: fridayInvitationReviewTitle,
+        year: 2099,
+        scheduleOnly: true,
+        bookingUnavailable: true,
+        sessions: [
+          (ref: 'published-next', startsAt: DateTime(2099, 10, 9, 21)),
+        ],
+      );
+      feed.sessions['published-next'] = old.fixture(
+        ref: 'published-next',
+        theme: fridayInvitationReviewTitle,
+        year: 2099,
+        day: 9,
+        bookingStatus: 'paying',
+        state: TogetherJoinState.pendingPayment,
+        bookingUnavailable: true,
+      );
+      String? checked;
+      await mount(tester, feed, join: (p) async => checked = p.ref);
+      await tester.tap(find.text('查看'));
+      await tester.pumpAndSettle();
+      final waiting = find.widgetWithText(FilledButton, '待定桌');
+      expect(tester.widget<FilledButton>(waiting).onPressed, isNull);
+      expect(find.text('门店确认桌台后开放预定'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('together-kicker-published-next')),
+        findsOneWidget,
+      );
+      await tester.dragFrom(const Offset(340, 180), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '核对付款'));
+      expect(checked, 'published-next');
+    },
+  );
   testWidgets('Friday swipe loads the selected session by ref', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     const title = '99元周五卡颜派对';
     final feed = Feed();
+    String? admitted;
     for (final day in [2, 9]) {
       feed.sessions['day$day'] = old.fixture(
         ref: 'day$day',
@@ -556,6 +633,10 @@ void main() {
         theme: title,
         cardKicker: '周五',
         description: '场次$day',
+        bookingUnavailable: day == 9,
+        state: day == 9
+            ? TogetherJoinState.joined
+            : TogetherJoinState.available,
       );
     }
     await tester.pumpWidget(
@@ -565,8 +646,8 @@ void main() {
           party: feed.sessions.values.first,
           feed: feed.sessions.values.toList(),
           repository: feed,
-          onJoin: (_) async {},
-          onAdmission: (_) async {},
+          onJoin: (_) async => fail('不能在停售后新预定'),
+          onAdmission: (party) async => admitted = party.ref,
           onViewed: () {},
           initialReadComplete: true,
         ),
@@ -585,10 +666,24 @@ void main() {
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(heroDate), origin);
-    for (final dx in [-200.0, 200.0]) {
-      await tester.dragFrom(const Offset(300, 180), Offset(dx, 0));
+    final second = feed.sessions.remove('day9')!;
+    feed.failDetail = true;
+    await tester.dragFrom(const Offset(340, 180), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(feed.detailCalls, 1);
+    expect(tester.getTopLeft(heroDate), origin);
+    final closed = find.widgetWithText(FilledButton, '已截止');
+    expect(tester.widget<FilledButton>(closed).onPressed, isNull);
+    feed.failDetail = false;
+    feed.sessions['day9'] = second;
+    for (final dx in [-300.0, 300.0]) {
+      await tester.dragFrom(Offset(dx < 0 ? 340 : 60, 180), Offset(dx, 0));
       await tester.pumpAndSettle();
       expect(find.text(dx < 0 ? '场次9' : '场次2'), findsWidgets);
+      if (dx < 0) {
+        await tester.tap(find.widgetWithText(FilledButton, '已预定'));
+        expect(admitted, 'day9');
+      }
     }
   });
 
@@ -601,8 +696,8 @@ void main() {
       oldParty.nextFridayStart(DateTime.utc(2026, 12, 18, 18)),
       DateTime(2026, 12, 25, 21),
     );
-    final schedule = oldParty.scheduleAt(start);
-    expect(schedule.ref, 'fri_20261218_fixture-store');
+    final schedule = oldParty.scheduleAt((ref: 'friday-slot', startsAt: start));
+    expect(schedule.ref, 'friday-slot');
     expect(schedule.canAct, isFalse);
     expect(schedule.participants, isEmpty);
   });

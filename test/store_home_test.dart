@@ -34,6 +34,85 @@ Map<String, dynamic> data() => {
   'more': {'activities': false, 'vouchers': false, 'booking': false},
 };
 void main() {
+  testWidgets(
+    'store cards only shortcut to checkout for read open activities',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final page = data();
+      page['activities'] = [
+        {'ref': 'weekly', 'title': '下周五', 'weeklyFriday': 1, 'scheduleOnly': 1},
+        {
+          'ref': 'closed',
+          'title': '本周五',
+          'weeklyFriday': true,
+          'bookingClosed': 1,
+        },
+        {
+          'ref': 'retained',
+          'title': '往期活动',
+          'showAfterEnd': true,
+          'bookingClosed': 1,
+          'endsAt': '2020-01-01T00:00:00Z',
+        },
+        {'ref': 'regular', 'title': '普通活动'},
+        {
+          'ref': 'waiting',
+          'title': '待确认场次',
+          'weeklyFriday': 1,
+          'bookingUnavailable': 1,
+        },
+      ];
+      final opened = <(String, bool)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KingTheme.dark,
+          locale: kingSupportedLocales.first,
+          supportedLocales: kingSupportedLocales,
+          localizationsDelegates: kingLocalizationDelegates,
+          home: StoreHomePage(
+            storeRef: 'store',
+            repository: StoreHomeRepository(call: (_, _) async => page),
+            onActivity:
+                (context, ref, {required join, required onViewed}) async {
+                  opened.add((ref, join));
+                  onViewed();
+                },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in [
+        '预定',
+        '预定',
+        '已截止',
+        '已截止',
+        '已结束',
+        '已结束',
+        '查看',
+        '加入',
+        '查看',
+        '查看',
+      ]) {
+        await tester.tap(find.text(label).first);
+        await tester.pumpAndSettle();
+      }
+      expect(opened, [
+        ('weekly', false),
+        ('weekly', false),
+        ('closed', false),
+        ('closed', false),
+        ('retained', false),
+        ('retained', false),
+        ('regular', false),
+        ('regular', true),
+        ('waiting', false),
+        ('waiting', false),
+      ]);
+    },
+  );
   testWidgets('store activity opens its large detail and returns to the card', (
     tester,
   ) async {

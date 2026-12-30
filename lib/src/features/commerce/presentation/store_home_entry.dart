@@ -41,10 +41,12 @@ Future<void> openMemberStore(BuildContext context, String storeRef) {
                 );
               }
 
-              if (join) {
-                if (party.canAct && !party.hasAdmissionTicket) {
-                  await joinParty(party);
-                }
+              if (join &&
+                  !party.weeklyFriday &&
+                  !party.bookingClosed &&
+                  party.canAct &&
+                  !party.hasAdmissionTicket) {
+                await joinParty(party);
                 return;
               }
               await openTogetherActivity(

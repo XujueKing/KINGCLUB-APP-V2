@@ -797,17 +797,36 @@ class _StoreHomeState extends State<StoreHomePage> {
       ),
     ),
   );
-  String _eventDate(Object? value) {
-    final d = DateTime.tryParse('$value')?.toLocal();
-    if (d == null) return '';
+  String _eventDate(DateTime start) {
+    final d = start.toUtc().add(const Duration(hours: 8));
     return '${d.month}月${d.day}日 · ${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][d.weekday - 1]}';
   }
 
   Widget _activity(Map<String, dynamic> row) {
     final ref = _text(row['ref']);
     final source = _text(row['image']);
-    final kicker = _text(row['kicker']).isEmpty
-        ? _eventDate(row['startsAt'])
+    final start = DateTime.tryParse(_text(row['startsAt']));
+    final end = DateTime.tryParse(_text(row['endsAt']));
+    final now = DateTime.now();
+    final weekly = _flag(row['weeklyFriday']) || _flag(row['scheduleOnly']);
+    final ended = end != null && !end.isAfter(now);
+    final closed =
+        _flag(row['bookingClosed']) ||
+        (weekly && start != null && !start.isAfter(now));
+    final join = !weekly && !ended && !closed && _seen.contains(ref);
+    final label = ended
+        ? '已结束'
+        : closed
+        ? '已截止'
+        : weekly && _flag(row['bookingUnavailable'])
+        ? '查看'
+        : weekly
+        ? '预定'
+        : join
+        ? '加入'
+        : '查看';
+    final kicker = _text(row['kicker']).isEmpty && start != null
+        ? _eventDate(start)
         : _text(row['kicker']);
     final subtitle = _text(row['subtitle']).isNotEmpty
         ? _text(row['subtitle'])
@@ -911,13 +930,10 @@ class _StoreHomeState extends State<StoreHomePage> {
                             bottom: 7,
                             child: TogetherActivityAction(
                               palette: palette,
-                              label: _seen.contains(ref) ? '加入' : '查看',
+                              label: label,
                               onPressed: _opening != null
                                   ? null
-                                  : () => _openActivity(
-                                      ref,
-                                      join: _seen.contains(ref),
-                                    ),
+                                  : () => _openActivity(ref, join: join),
                             ),
                           ),
                       ],

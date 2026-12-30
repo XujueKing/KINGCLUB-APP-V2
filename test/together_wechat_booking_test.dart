@@ -98,6 +98,42 @@ void main() {
   );
 
   testWidgets(
+    'an order already paying queries WeChat before selecting a seat or preparing another payment',
+    (tester) async {
+      final requests = <Object>[];
+      final party = fixture(
+        ref: 'fri_20261218_store',
+        bookingStatus: 'paying',
+        bookingRef: 'original',
+        bookingPayableMinor: 9900,
+      );
+      final repo = SecureTogetherPlayRepository(
+        readSession: () async => session,
+        request: (id, params, _) async {
+          requests.add({id: params});
+          return {
+            'result': {'bookingRef': 'original', 'status': 'paying'},
+          };
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TogetherBookingPage(party: party, repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(requests, [
+        {
+          'K261004001995': {'bookingRef': 'original', 'action': 'query'},
+        },
+      ]);
+      expect(find.text('查询付款结果'), findsOneWidget);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'reopening paying booking locks methods until server confirms cancellation',
     (tester) async {
       final party = fixture();

@@ -57,24 +57,16 @@ Future<void> showLiveActivityInvitation(
     invitation.title,
     invitation.schedule,
     invitation.store,
-    party.scheduleOnly ? party.place : invitation.publicLink,
+    invitation.publicLink,
   ].where((line) => line.isNotEmpty).join('\n');
   switch (channel) {
     case _InviteChannel.club:
-      await _sendClubInvitation(
-        context,
-        invitation,
-        scheduleText: party.scheduleOnly ? activityText : null,
-      );
+      await _sendClubInvitation(context, invitation);
       return;
     case _InviteChannel.copyLink:
-      if (party.scheduleOnly) {
-        KingNotice.of(context).show('本场尚未生成活动链接');
-        return;
-      }
-      await Clipboard.setData(ClipboardData(text: invitation.link));
+      await Clipboard.setData(ClipboardData(text: invitation.publicLink));
       if (context.mounted) {
-        KingNotice.of(context).show('活动链接已复制，可发到 Kingclub 聊天');
+        KingNotice.of(context).show('活动链接已复制');
       }
       return;
     case _InviteChannel.feedback:
@@ -82,9 +74,9 @@ Future<void> showLiveActivityInvitation(
     case _InviteChannel.wechat:
     case _InviteChannel.moments:
     case _InviteChannel.more:
-      break;
+      await _shareText(context, activityText);
+      return;
   }
-  await _shareText(context, activityText);
 }
 
 Future<void> _shareText(BuildContext context, String activityText) async {
@@ -102,9 +94,8 @@ Future<void> _shareText(BuildContext context, String activityText) async {
 
 Future<void> _sendClubInvitation(
   BuildContext context,
-  TogetherActivityInvite invitation, {
-  String? scheduleText,
-}) async {
+  TogetherActivityInvite invitation,
+) async {
   final MessagingRepository repository;
   try {
     repository = await MessagingRepository.open();
@@ -151,12 +142,7 @@ Future<void> _sendClubInvitation(
               repository.account) {
             throw StateError('登录状态已变化');
           }
-          final text = scheduleText == null
-              ? invitation.message(note: note)
-              : [
-                  scheduleText,
-                  if (note.trim().isNotEmpty) note.trim(),
-                ].join('\n');
+          final text = invitation.message(note: note);
           final now = DateTime.now().toUtc().toIso8601String();
           await outbox.putAll([
             for (final recipient in recipients)
