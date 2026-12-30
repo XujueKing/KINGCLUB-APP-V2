@@ -7,6 +7,11 @@ const fridaySeatingRules =
     '开场前已付款不足 10 人时，门店可取消本场，未操作则照常开场。\n'
     '取消后退还实付金额和抵扣权益，退款到账时间以支付渠道为准。';
 
+String togetherAutoSeatTime(DateTime startsAtUtc, int hours) {
+  final beijing = startsAtUtc.add(Duration(hours: 8 - hours));
+  return beijing.toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+}
+
 enum TogetherFeeMode { aa, menPay, hostTreat }
 
 enum TogetherGender { male, female, unspecified }
@@ -139,6 +144,7 @@ class TogetherParty {
     this.bookingUnavailable = false,
     this.offerUnavailable = false,
     this._weeklyFriday,
+    this._autoSeatHours,
     this.showAfterEnd = false,
     this.activityCancelled = false,
     required this.description,
@@ -201,6 +207,16 @@ class TogetherParty {
   final bool showAfterEnd;
   final bool? _weeklyFriday;
   bool get weeklyFriday => merchantHost && _weeklyFriday == true;
+  final int? _autoSeatHours;
+  int? get autoSeatHours =>
+      merchantHost && !weeklyFriday ? _autoSeatHours : null;
+  bool get autoSeating => weeklyFriday || autoSeatHours != null;
+  String? get autoSeatNotice {
+    final hours = autoSeatHours;
+    if (hours == null) return null;
+    final time = togetherAutoSeatTime(startsAtUtc, hours);
+    return '预计 $time（北京时间）统一分桌，之后报名自动补位。';
+  }
 
   // The calendar stores Beijing wall-clock values even on a phone in another zone.
   static DateTime _beijingInstant(DateTime time) => DateTime.utc(
@@ -364,6 +380,7 @@ class TogetherParty {
     state: state,
     activityEnded: activityEnded,
     weeklyFriday: weeklyFriday,
+    autoSeatHours: autoSeatHours,
     bookingUnavailable: bookingUnavailable,
     offerUnavailable: offerUnavailable,
     showAfterEnd: showAfterEnd,

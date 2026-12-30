@@ -396,6 +396,7 @@ class SecureTogetherPlayRepository
       ref: _ref(r['ref']),
       theme: _text(r['theme']),
       weeklyFriday: r['weeklyFriday'] as bool?,
+      autoSeatHours: r['autoSeatHours'] as int?,
       scheduleOnly: r['scheduleOnly'] == true,
       bookingUnavailable: r['bookingUnavailable'] == true,
       offerUnavailable: r['offerUnavailable'] == true,

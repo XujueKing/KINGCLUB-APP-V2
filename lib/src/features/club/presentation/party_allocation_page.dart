@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../data/party_allocation.dart';
 import '../data/reservation_products.dart';
+import '../data/together_play.dart' show togetherAutoSeatTime;
 import 'party_receivables_page.dart';
 import 'reservation_components.dart';
 import 'together_activity_page.dart';
@@ -336,7 +337,15 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
       final canCancelPaid =
           reservationFlag(party?['canCancelPaidParty']) &&
           party?['ref'] == widget.partyRef;
-      final canAssign = !canCancel && reservationFlag(party?['canAssign']);
+      final hours = party?['autoSeatHours'] as int?;
+      final autoTime = hours == null
+          ? null
+          : togetherAutoSeatTime(
+              DateTime.parse(party!['startsAt'] as String),
+              hours,
+            );
+      final canAssign =
+          !canCancel && hours == null && reservationFlag(party?['canAssign']);
       final enabled = canAssign && !_busy;
       return reservationScaffold(
         c,
@@ -433,6 +442,17 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                       ),
                     ),
                   ],
+                  if (autoTime != null)
+                    Text(
+                      reservationText(
+                        c,
+                        '预计 $autoTime（北京时间）自动分桌，之后报名自动补位。|Automatic seating is scheduled for $autoTime Beijing time. Later bookings fill open seats automatically.|預計 $autoTime（北京時間）自動分桌，之後報名自動補位。|จัดโต๊ะอัตโนมัติประมาณ $autoTime น. เวลาปักกิ่ง การจองภายหลังจะเติมที่ว่างอัตโนมัติ',
+                      ),
+                      style: const TextStyle(
+                        color: reservationGold,
+                        height: 1.5,
+                      ),
+                    ),
                   if (!canCancel)
                     Text(
                       reservationText(

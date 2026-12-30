@@ -4,7 +4,7 @@ import 'package:kingclub/src/features/club/data/together_play.dart';
 import 'package:kingclub/src/features/club/data/together_store.dart';
 
 void main() {
-  test('daily sessions use one session’s package and require an official paid plan', () {
+  test('official daily dates and automatic seating rules', () {
     const artwork = TogetherArtwork(
       ref: 'art',
       name: '海报',
@@ -16,11 +16,13 @@ void main() {
       bool official = true,
       String? contract,
       bool weekly = false,
+      int? hours,
       TogetherFeeMode fee = TogetherFeeMode.aa,
     }) => TogetherPartyDraft(
       official: official,
       contractRef: contract,
       weeklyFriday: weekly,
+      autoSeatHours: hours,
       dailyCount: days,
       theme: '活动',
       cityCode: '430200',
@@ -63,5 +65,12 @@ void main() {
     expect(validate(2, contract: 'contract'), isNotNull);
     expect(validate(2, weekly: true), isNotNull);
     expect(validate(2, fee: TogetherFeeMode.hostTreat), isNotNull);
+    expect(validate(1, hours: 1), isNull);
+    expect(validate(2, hours: 168), isNull);
+    expect(validate(1, hours: 0), isNotNull);
+    expect(validate(2, hours: 169), isNotNull);
+    expect(validate(1, hours: 24, official: false), isNotNull);
+    expect(validate(1, hours: 24, contract: 'contract'), isNotNull);
+    expect(validate(1, hours: 24, weekly: true), isNotNull);
   });
 }

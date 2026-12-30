@@ -98,6 +98,67 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
     return moneyCents(n);
   }
 
+  Widget _seatTiming(TogetherPartyDraft draft) {
+    final hours = draft.autoSeatHours;
+    if (hours == null) {
+      return reservationRow(
+        reservationText(context, '分桌方式|Seating|分桌方式|การจัดโต๊ะ'),
+        reservationText(
+          context,
+          '报名时自选或随机分配|Choose a seat or assign randomly at signup|報名時自選或隨機分配|เลือกที่นั่งเองหรือสุ่มตอนสมัคร',
+        ),
+      );
+    }
+    final first = draft.startsAt.subtract(Duration(hours: hours));
+    final last = first.add(Duration(days: draft.dailyCount - 1));
+    final now = DateTime.now();
+    String seatTime(DateTime time) => time.isAfter(now)
+        ? TogetherPartySchedule.beijingTime(time)
+        : reservationText(
+            context,
+            '报名后立即补位|Seat immediately at signup|報名後立即補位|จัดที่นั่งทันทีเมื่อสมัคร',
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        reservationRow(
+          reservationText(context, '自动分桌|Auto seating|自動分桌|จัดโต๊ะอัตโนมัติ'),
+          reservationText(
+            context,
+            '每场开场前 $hours 小时|$hours h before each session|每場開場前 $hours 小時|ก่อนเริ่มแต่ละรอบ $hours ชม.',
+          ),
+        ),
+        reservationRow(
+          draft.dailyCount > 1
+              ? reservationText(
+                  context,
+                  '首场分桌（北京时间）|First seating (Beijing time)|首場分桌（北京時間）|จัดโต๊ะรอบแรก (เวลาปักกิ่ง)',
+                )
+              : reservationText(
+                  context,
+                  '分桌时间（北京时间）|Seating (Beijing time)|分桌時間（北京時間）|เวลาจัดโต๊ะ (เวลาปักกิ่ง)',
+                ),
+          seatTime(first),
+        ),
+        if (draft.dailyCount > 1)
+          reservationRow(
+            reservationText(
+              context,
+              '末场分桌（北京时间）|Last seating (Beijing time)|末場分桌（北京時間）|จัดโต๊ะรอบสุดท้าย (เวลาปักกิ่ง)',
+            ),
+            seatTime(last),
+          ),
+        Text(
+          reservationText(
+            context,
+            '报名时不选座。分桌前入场券显示待分配，到点后报名立即补位。|Guests don’t choose seats. Tickets show seating pending until assignment. Later signups get a seat immediately.|報名時不選座。分桌前入場券顯示待分配，到點後報名立即補位。|ไม่เลือกที่นั่งตอนสมัคร บัตรจะแสดงว่ารอจัดโต๊ะ ผู้ที่สมัครหลังถึงเวลาจะได้ที่นั่งทันที',
+          ),
+          style: const TextStyle(color: Colors.white60, height: 1.5),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _quote;
@@ -189,6 +250,7 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                     draft.contractRef == null ? '预留位置' : '签约位置',
                     draft.reservedTables.map((t) => t.name).join('、'),
                   ),
+                  if (draft.official && !draft.weeklyFriday) _seatTiming(draft),
                   reservationRow(
                     daily
                         ? reservationText(

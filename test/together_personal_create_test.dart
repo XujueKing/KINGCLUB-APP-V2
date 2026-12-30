@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kingclub/src/core/design_system/king_switch.dart';
 import 'package:kingclub/src/core/design_system/king_theme.dart';
 import 'package:kingclub/src/features/club/data/together_store.dart';
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
@@ -192,6 +193,7 @@ void main() {
       await t.pumpAndSettle();
       await tap(t, '下一步');
       expect(find.text(reservationDate(start)), findsOneWidget);
+      expect(find.byType(KingSwitch), findsNothing);
       await tap(t, reservationDate(end));
       await tap(t, 'OK');
       final picker = t.widget<CupertinoDatePicker>(
@@ -218,6 +220,16 @@ void main() {
       expect(find.text('Every Friday'), findsNothing);
       await tap(t, 'Daily');
       expect(find.text('2 days · 2 sessions'), findsOneWidget);
+      final autoSeat = find.byType(KingSwitch);
+      expect(t.widget<KingSwitch>(autoSeat).value, isFalse);
+      await t.ensureVisible(autoSeat);
+      await t.pumpAndSettle();
+      await t.tap(autoSeat.hitTestable());
+      await t.pumpAndSettle();
+      expect(find.text('24 h'), findsOneWidget);
+      await t.tap(autoSeat.hitTestable());
+      await t.pumpAndSettle();
+      expect(find.text('24 h'), findsNothing);
       await tap(t, '上一步');
       await tap(t, '我请客');
       await tap(t, '下一步');

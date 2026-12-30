@@ -244,6 +244,14 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
           ? seat?.table.name ?? party.assignedTable
           : null,
       seatNumber: showPosition && seat != null ? seat.index + 1 : null,
+      seatNotice:
+          showPosition &&
+              party.hasActiveTicket &&
+              !_expired &&
+              seat == null &&
+              !party.hasAssignedTable
+          ? party.autoSeatNotice
+          : null,
       time:
           '${party.startsAt.year}-${togetherCardTimeRange(party, markNextDay: true).replaceFirst('.', '-')}（北京时间）',
       title: party.theme,
@@ -263,7 +271,7 @@ class _TogetherTicketPageState extends State<TogetherTicketPage>
               choice: TogetherSeatChoice.selected(seat.table.ref, seat.index),
             )
           : !showPosition ||
-                party.weeklyFriday ||
+                party.autoSeating ||
                 party.tables.isNotEmpty ||
                 columns == 0
           ? null
@@ -302,6 +310,7 @@ class TogetherPositioningCard extends StatelessWidget {
     super.key,
     required this.tableName,
     this.seatNumber,
+    this.seatNotice,
     required this.time,
     required this.title,
     required this.storeName,
@@ -315,7 +324,7 @@ class TogetherPositioningCard extends StatelessWidget {
     this.onParticipants,
   });
 
-  final String? tableName, ticketNumber, code, codeStatus;
+  final String? tableName, ticketNumber, code, codeStatus, seatNotice;
   final int? seatNumber;
   final String time, title, storeName, rules;
   final Widget storeLogo;
@@ -404,6 +413,7 @@ class TogetherPositioningCard extends StatelessWidget {
                                 : '我的席位 · $seatNumber 号',
                           ),
                           line(time),
+                          if (seatNotice != null) line(seatNotice!),
                           SizedBox(height: 30 * unit),
                           ?participants,
                           SizedBox(height: 50 * unit),

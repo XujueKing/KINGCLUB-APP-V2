@@ -100,6 +100,7 @@ class TogetherPartyDraft {
     this.official = false,
     this.weeklyFriday = false,
     this.dailyCount = 1,
+    this.autoSeatHours,
     this.contractRef,
     this.schedule = const TogetherPartySchedule(),
     this.allowCoins = false,
@@ -116,6 +117,8 @@ class TogetherPartyDraft {
   final bool official, allowCoins, weeklyFriday;
   static const maxDailyCount = 31;
   final int dailyCount;
+  static const maxAutoSeatHours = 168;
+  final int? autoSeatHours;
   final String? contractRef;
   final TogetherPartySchedule schedule;
   bool get backedPublication => official || contractRef != null;
@@ -168,6 +171,14 @@ class TogetherPartyDraft {
     }
     final timeError = schedule.validate(startsAt, endsAt, now);
     if (timeError != null) return timeError;
+    if (autoSeatHours case final hours?) {
+      if (!official || contractRef != null || weeklyFriday) {
+        return '仅门店官方单场和每日固定场可设置自动分桌时间';
+      }
+      if (hours < 1 || hours > maxAutoSeatHours) {
+        return '自动分桌时间请选择开场前1至$maxAutoSeatHours小时';
+      }
+    }
     if (dailyCount < 1 || dailyCount > maxDailyCount) {
       return '每日固定场请选择2至$maxDailyCount天';
     }

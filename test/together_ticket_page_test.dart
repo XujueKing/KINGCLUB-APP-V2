@@ -9,6 +9,37 @@ import 'package:kingclub/src/features/club/presentation/together_ticket_page.dar
 import 'together_play_test.dart' show fixture;
 
 void main() {
+  testWidgets('普通自动分桌已付款先出票，开场仍无桌时等门店确认', (tester) async {
+    for (final unavailable in [false, true]) {
+      final party = fixture(
+        autoSeatHours: 24,
+        state: TogetherJoinState.joined,
+        admissionUnavailable: unavailable,
+      ).withAdmission(number: 'ticket');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TogetherTicketPage(
+            party: party,
+            clock: () => DateTime.utc(2026, 10, unavailable ? 2 : 1, 13),
+          ),
+        ),
+      );
+      expect(find.text('ticket'), findsOneWidget);
+      expect(find.byType(QrImageView), findsNothing);
+      expect(find.byKey(const ValueKey('seat-night-0')), findsNothing);
+      if (unavailable) {
+        expect(find.text('桌位待门店确认'), findsOneWidget);
+        expect(find.textContaining('预计 '), findsNothing);
+      } else {
+        expect(find.text('待分配'), findsOneWidget);
+        expect(
+          find.textContaining('2026-10-01 21:00（北京时间）统一分桌'),
+          findsOneWidget,
+        );
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'Friday ticket keeps the event roster separate from the assigned table',
     (tester) async {

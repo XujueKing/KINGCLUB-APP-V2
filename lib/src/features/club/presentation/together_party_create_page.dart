@@ -100,6 +100,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   bool get _usesGenderPricing => _genderRatio || _fee == TogetherFeeMode.menPay;
   DateTime? _start, _end, _fridayStart;
   int _dailyCount = 1;
+  int? _autoSeatHours;
   bool get _daily => _dailyCount > 1;
   DateTime? get _activeStart => _fridayStart ?? _start;
   DateTime? get _activeEnd =>
@@ -158,6 +159,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       _refreshedLibrary = null;
       _fridayStart = null;
       _dailyCount = 1;
+      _autoSeatHours = null;
       _store = null;
       _package = null;
       _table = null;
@@ -738,6 +740,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       official: _official,
       weeklyFriday: _fridayStart != null,
       dailyCount: _dailyCount,
+      autoSeatHours: _autoSeatHours,
       contractRef: widget.contractRef,
       schedule: _schedule,
       allowCoins: _fee != TogetherFeeMode.hostTreat && _allowCoins,
@@ -1494,6 +1497,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                     ? slots.firstOrNull
                     : null;
                 _dailyCount = frequency == _Frequency.daily ? 2 : 1;
+                if (frequency == _Frequency.friday) _autoSeatHours = null;
                 _error = null;
               });
             },
@@ -1526,6 +1530,66 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _seatTiming() {
+    final hours = _autoSeatHours;
+    String label(int h) => reservationText(context, '$h 小时|$h h|$h 小時|$h ชม.');
+    return Column(
+      children: [
+        _toggle(
+          reservationText(
+            context,
+            '先报名后自动分桌|Assign seats after signup|先報名後自動分桌|จัดโต๊ะหลังสมัคร',
+          ),
+          hours == null
+              ? reservationText(
+                  context,
+                  '当前可自选或随机选座|Guests can choose a seat or get a random one|目前可自選或隨機選座|เลือกที่นั่งเองหรือสุ่มได้',
+                )
+              : reservationText(
+                  context,
+                  '报名时不选座|No seat selection at signup|報名時不選座|ไม่เลือกที่นั่งตอนสมัคร',
+                ),
+          hours != null,
+          (enabled) => _autoSeatHours = enabled ? 24 : null,
+        ),
+        if (hours != null) ...[
+          _selection(
+            reservationText(context, '开场前|Before start|開場前|ก่อนเริ่ม'),
+            label(hours),
+            () => _wheel(
+              reservationText(
+                context,
+                '提前分桌（1 至 168 小时）|Hours before start (1–168)|提前分桌（1 至 168 小時）|จัดโต๊ะล่วงหน้า (1–168 ชั่วโมง)',
+              ),
+              [
+                [
+                  for (var h = 1; h <= TogetherPartyDraft.maxAutoSeatHours; h++)
+                    label(h),
+                ],
+              ],
+              [hours - 1],
+              (v) => _autoSeatHours = v.first + 1,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+            child: Text(
+              reservationText(
+                context,
+                '按各场开场时间分别计算。分桌前先出票，票面显示待分配。到点后报名立即补位。|Timing is set per session. Tickets show seating pending until assignment. Later signups get a seat immediately.|按各場開場時間分別計算。分桌前先出票，票面顯示待分配。到點後報名立即補位。|คำนวณเวลาจัดโต๊ะแยกแต่ละรอบ บัตรจะแสดงว่ารอจัดโต๊ะ ผู้ที่สมัครหลังถึงเวลาจะได้ที่นั่งทันที',
+              ),
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1878,7 +1942,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                                     '每天预留相同桌台，各场独立报名、分桌和发券。任一天桌台冲突，整批不发布。|The same tables are reserved daily. Bookings, seating and tickets are separate for each date. A table conflict on any day stops the entire batch.|每天預留相同桌台，各場獨立報名、分桌和發券。任一天桌台衝突，整批不發布。|จองโต๊ะเดิมทุกวัน แยกการสมัคร การจัดโต๊ะ และบัตรเข้าร่วมตามรอบ หากโต๊ะชนกันวันใดจะไม่เผยแพร่ทั้งชุด',
                                   )
                                 : _official
-                                ? '发布时选定活动卡座／包厢及容量。顾客可自选座位或由系统随机分配，已分配后的调整需申请。'
+                                ? reservationText(
+                                    context,
+                                    '选定本场预留的卡座或包厢。分桌后调座需申请。|Reserve booths or rooms for this session. Guests must request changes after seating.|選定本場預留的卡座或包廂。分桌後調座需申請。|เลือกบูธหรือห้องสำหรับรอบนี้ หลังจัดโต๊ะต้องส่งคำขอเปลี่ยนที่นั่ง',
+                                  )
                                 : '使用本人按月签约的位置，编号及已加入人数对顾客公开。',
                             style: const TextStyle(
                               color: Colors.white54,
@@ -1887,6 +1954,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                             ),
                           ),
                         ),
+                      if (_official &&
+                          widget.contractRef == null &&
+                          _fridayStart == null)
+                        _seatTiming(),
                       _selection(
                         '聚会人数：',
                         '${_capacity.text} 人',

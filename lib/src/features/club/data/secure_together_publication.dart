@@ -463,6 +463,7 @@ class SecureTogetherPublication {
           'allowCoins': draft.allowCoins,
           if (draft.weeklyFriday) 'weeklyFriday': true,
           if (draft.dailyCount > 1) 'dailyCount': draft.dailyCount,
+          'autoSeatHours': ?draft.autoSeatHours,
           'publisherType': draft.contractRef != null
               ? 'collaborator'
               : draft.official
@@ -516,6 +517,7 @@ class SecureTogetherPublication {
           (draft.backedPublication ? null : result['totalCents']),
     );
     if ((result['dailyCount'] ?? 1) != draft.dailyCount ||
+        result['autoSeatHours'] != draft.autoSeatHours ||
         _money(result['totalCents']) != '${draft.totalCostMinor}' ||
         deposit !=
             (draft.backedPublication ? '0' : '${draft.totalCostMinor}')) {

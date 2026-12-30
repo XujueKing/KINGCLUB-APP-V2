@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kingclub/src/features/auth/domain/auth_repository.dart';
 import 'package:kingclub/src/features/club/data/secure_together_publication.dart';
 import 'package:kingclub/src/features/club/data/together_party_draft.dart';
 import 'package:kingclub/src/features/club/data/together_play.dart';
@@ -21,6 +22,11 @@ void main() {
       (tester) async {
         final weekly = publisher == 'friday';
         final daily = publisher == 'daily';
+        final hours = daily
+            ? 24
+            : publisher == 'official'
+            ? 168
+            : null;
         final official = publisher == 'official' || weekly || daily;
         final backed = official || publisher == 'collaborator';
         final expires = DateTime.now().toUtc().add(const Duration(minutes: 10));
@@ -51,10 +57,18 @@ void main() {
                 expect(payload['dailyCount'], 3);
                 expect(payload['totalCents'], '100000');
               }
+              if (hours != null) {
+                expect(payload['autoSeatHours'], hours);
+              } else {
+                expect(payload.containsKey('autoSeatHours'), isFalse);
+              }
               return {
                 'result': {
                   'quoteRef': 'quote',
                   if (daily) 'dailyCount': 3,
+                  if (hours != null &&
+                      payload['requestRef'] != 'missing-seat-echo')
+                    'autoSeatHours': hours,
                   'totalCents': '100000',
                   'depositCents': backed ? '0' : '100000',
                   'priceCents': '15000',
@@ -109,6 +123,7 @@ void main() {
           official: official,
           weeklyFriday: weekly,
           dailyCount: daily ? 3 : 1,
+          autoSeatHours: hours,
           tablePool: official ? const [table] : const [],
           contractRef: publisher == 'collaborator' ? 'contract' : null,
           table: official ? null : table,
@@ -140,6 +155,18 @@ void main() {
             baseTotalMinor: 100000,
           ),
         );
+        if (daily) {
+          await expectLater(
+            service.quote(draft, requestRef: 'missing-seat-echo'),
+            throwsA(
+              isA<AuthFailure>().having(
+                (e) => e.code,
+                'code',
+                'TOGETHER_RESPONSE_INVALID',
+              ),
+            ),
+          );
+        }
         String? published;
         await tester.pumpWidget(
           MaterialApp(
@@ -181,6 +208,9 @@ void main() {
             findsOneWidget,
           );
           expect(find.text('Base cost per session'), findsOneWidget);
+          expect(find.text('24 h before each session'), findsOneWidget);
+          expect(find.text('2030-01-29 20:00'), findsOneWidget);
+          expect(find.text('2030-01-31 20:00'), findsOneWidget);
         } else {
           expect(
             find.text(
@@ -200,6 +230,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('A01'), findsOneWidget);
+        if (publisher == 'official') {
+          expect(find.text('Seat immediately at signup'), findsOneWidget);
+        }
+        if (hours == null) expect(find.text('Auto seating'), findsNothing);
         expect(find.text('10 人'), findsOneWidget);
         expect(find.text('套餐 × 1'), findsOneWidget);
         expect(find.text('¥1,000.00'), findsOneWidget);

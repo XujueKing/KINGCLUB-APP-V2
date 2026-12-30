@@ -524,6 +524,33 @@ void main() {
     },
   );
 
+  testWidgets('自动分桌显示北京时间和补位说明，商家不能手动安排', (t) async {
+    await mount(
+      t,
+      PartyAllocationDetailPage(
+        storeRef: 'store',
+        partyRef: 'party',
+        call: (p) async {
+          expect(p['action'], 'detail');
+          return {
+            ...detail(),
+            'party': {
+              'ref': 'party',
+              'theme': '每日活动',
+              'startsAt': '2027-01-01T12:00:00.000Z',
+              'autoSeatHours': 24,
+              'canAssign': true,
+            },
+          };
+        },
+      ),
+    );
+    expect(find.textContaining('2026-12-31 20:00（北京时间）自动分桌'), findsOneWidget);
+    expect(find.byType(RadioListTile<String>), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('确认安排'), findsNothing);
+    expect(find.text('查看活动详情'), findsOneWidget);
+  });
   testWidgets('read-only seating refreshes after reviewing the activity', (
     t,
   ) async {

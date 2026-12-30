@@ -52,7 +52,7 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
   TogetherSeatChoice? seatChoice;
   String? _seatLabel;
   bool get _offersSeatChoice =>
-      !widget.party.weeklyFriday && widget.party.tables.isNotEmpty;
+      !widget.party.autoSeating && widget.party.tables.isNotEmpty;
   bool busy = false;
   String? error;
   String? method = 'store_balance';
@@ -290,7 +290,8 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
     try {
       final fresh = await widget.repository.detail(widget.party.ref);
       if (!mounted) return;
-      if (fresh.storeRef != widget.party.storeRef ||
+      if (fresh.autoSeating ||
+          fresh.storeRef != widget.party.storeRef ||
           (fresh.bookingRef != null && fresh.bookingRef != _bookingRef)) {
         booking = null;
         checkout = null;
@@ -519,12 +520,15 @@ class _TogetherBookingPageState extends State<TogetherBookingPage>
                     party.personalQuoteLabel == null ? '活动标价' : '本人优惠前金额',
                     party.personalQuoteLabel ?? party.priceLabel,
                   ),
-                if (party.weeklyFriday && pending)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
+                if (party.autoSeating && pending)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      fridaySeatingRules,
-                      style: TextStyle(color: Colors.white70, height: 1.5),
+                      party.autoSeatNotice ?? fridaySeatingRules,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        height: 1.5,
+                      ),
                     ),
                   ),
                 if (_seatLabel != null) reservationRow('位置', _seatLabel!),

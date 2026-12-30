@@ -1000,38 +1000,43 @@ void main() {
     }
   });
 
-  testWidgets('周五统一配桌后可以申请调座，核销后关闭入口', (tester) async {
+  testWidgets('周五及普通自动配桌活动在配桌后可以申请调座，核销后关闭入口', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (final used in [false, true]) {
+    for (final mode in ['waiting', 'assigned', 'friday', 'used']) {
+      final used = mode == 'used';
+      final waiting = mode == 'waiting';
       final party = old.fixture(
         year: 2099,
-        weeklyFriday: true,
+        weeklyFriday: mode == 'friday' || used,
+        autoSeatHours: 24,
         state: TogetherJoinState.joined,
-        assignedTable: 'A1',
+        assignedTable: waiting ? null : 'A1',
         admissionUsed: used,
         bookingStatus: 'paid',
-        tables: const [
-          TogetherActivityTable(
-            ref: 'a1',
-            name: 'A1',
-            capacity: 4,
-            maleSeats: 2,
-            femaleSeats: 2,
-            participants: [
-              TogetherParticipant(
-                name: '本人',
-                gender: TogetherGender.male,
-                seatIndex: 1,
-                isMe: true,
-              ),
-            ],
-          ),
-        ],
+        tables: waiting
+            ? const []
+            : const [
+                TogetherActivityTable(
+                  ref: 'a1',
+                  name: 'A1',
+                  capacity: 4,
+                  maleSeats: 2,
+                  femaleSeats: 2,
+                  participants: [
+                    TogetherParticipant(
+                      name: '本人',
+                      gender: TogetherGender.male,
+                      seatIndex: 1,
+                      isMe: true,
+                    ),
+                  ],
+                ),
+              ],
       );
       await tester.pumpWidget(
         MaterialApp(
-          key: ValueKey(used),
+          key: ValueKey(mode),
           theme: KingTheme.dark,
           home: TogetherActivityPage(
             party: party,
@@ -1048,6 +1053,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       final button = find.text('申请调整座位');
+      if (waiting) {
+        expect(find.text('我的卡座 · 待分配'), findsOneWidget);
+        expect(
+          find.textContaining('2099-10-01 21:00（北京时间）统一分桌'),
+          findsOneWidget,
+        );
+        expect(button, findsNothing);
+        continue;
+      }
+      expect(find.textContaining('预计 2099-10-01'), findsNothing);
       expect(button, used ? findsNothing : findsOneWidget);
       if (!used) {
         await tester.ensureVisible(button);

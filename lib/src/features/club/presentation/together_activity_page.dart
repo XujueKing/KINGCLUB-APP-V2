@@ -1050,6 +1050,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
   @override
   Widget build(BuildContext context) {
     final seat = _party.mySeat;
+    final seatNotice = _party.autoSeatNotice;
     final posters = _party.detailPosters;
     final showPosters =
         posters.length > 1 ||
@@ -1191,6 +1192,25 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                   _party.state != TogetherJoinState.cancelled &&
                                   !_party.hasEnded)
                                 _personalQuote(_party),
+                              if (seatNotice != null &&
+                                  _party.state != TogetherJoinState.cancelled &&
+                                  !_party.activityCancelled &&
+                                  !_party.hasEnded &&
+                                  !_party.admissionUnavailable &&
+                                  !_party.admissionUsed &&
+                                  !_party.hasAssignedTable &&
+                                  seat == null) ...[
+                                if (_party.hasActiveTicket)
+                                  const Text('我的卡座 · 待分配'),
+                                Text(
+                                  seatNotice,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    height: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               if (_weekly &&
                                   !_party.activityCancelled &&
                                   _party.bookingUnavailable &&
@@ -1274,7 +1294,7 @@ class _TogetherActivityPageState extends State<TogetherActivityPage> {
                                       ? '我的卡座 · ${_party.assignedTable ?? '待配桌'}'
                                       : '我的卡座 · ${seat.table.name} · ${seat.index + 1} 号',
                                 ),
-                                if (_weekly && seat != null)
+                                if (_party.autoSeating && seat != null)
                                   TogetherSeatCards(
                                     party: _party,
                                     onlyTable: seat.table,

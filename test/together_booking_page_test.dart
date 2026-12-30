@@ -155,6 +155,10 @@ void main() {
               'item': {
                 'ref': params['partyRef'],
                 'theme': '活动',
+                if (params['partyRef'] == 'timed') ...{
+                  'publisherType': 'official',
+                  'autoSeatHours': 168,
+                },
                 'storeRef': 'fixture-store',
                 'cityCode': '430200',
                 'storeName': '门店',
@@ -251,6 +255,19 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
     }
+    final timed = await repo.detail('timed');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TogetherBookingPage(party: timed, repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(orders.last['partyRef'], 'timed');
+    expect(orders.last.containsKey('seatChoice'), isFalse);
+    expect(find.textContaining('2029-12-25 20:00（北京时间）统一分桌'), findsOneWidget);
+    expect(find.text('重新选择座位'), findsNothing);
+    expect(find.text('自己选座'), findsNothing);
+    expect(find.text('系统随机'), findsNothing);
   });
 
   testWidgets(
