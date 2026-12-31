@@ -16,8 +16,10 @@ class PartyAllocationPage extends StatefulWidget {
     super.key,
     required this.storeRef,
     this.call = callPartyAllocation,
+    this.onSchedule,
   });
   final String storeRef;
+  final VoidCallback? onSchedule;
   final PartyAllocationCall call;
   @override
   State<PartyAllocationPage> createState() => _AllocationListState();
@@ -56,6 +58,30 @@ class _AllocationListState extends State<PartyAllocationPage> {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (widget.onSchedule != null)
+              reservationPanel(
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.event_repeat,
+                    color: reservationGold,
+                  ),
+                  title: Text(
+                    reservationText(
+                      c,
+                      '周五排期|Friday schedule|週五排期|ตารางวันศุกร์',
+                    ),
+                  ),
+                  subtitle: Text(
+                    reservationText(
+                      c,
+                      '查看场次、预留卡座与开售|Sessions, tables and sales|查看場次、預留卡座與開售|รอบ โต๊ะ และการเปิดจอง',
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: widget.onSchedule,
+                ),
+              ),
             if (rows.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(24),
@@ -123,29 +149,32 @@ class _AllocationListState extends State<PartyAllocationPage> {
                   ),
                 ),
               ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: _page == 0
-                      ? null
-                      : () => setState(() {
-                          _page--;
-                          _future = _load();
-                        }),
-                  child: Text(reservationText(c, '上一页|Previous|上一頁|ก่อนหน้า')),
-                ),
-                TextButton(
-                  onPressed: !reservationFlag(s.data!['hasMore'])
-                      ? null
-                      : () => setState(() {
-                          _page++;
-                          _future = _load();
-                        }),
-                  child: Text(reservationText(c, '下一页|Next|下一頁|ถัดไป')),
-                ),
-              ],
-            ),
+            if (_page > 0 || reservationFlag(s.data!['hasMore']))
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: _page == 0
+                        ? null
+                        : () => setState(() {
+                            _page--;
+                            _future = _load();
+                          }),
+                    child: Text(
+                      reservationText(c, '上一页|Previous|上一頁|ก่อนหน้า'),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: !reservationFlag(s.data!['hasMore'])
+                        ? null
+                        : () => setState(() {
+                            _page++;
+                            _future = _load();
+                          }),
+                    child: Text(reservationText(c, '下一页|Next|下一頁|ถัดไป')),
+                  ),
+                ],
+              ),
           ],
         );
       },
@@ -279,6 +308,164 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
     return reservationFlag(member['admitted'])
         ? '$table · ${reservationText(c, '已入场|Admitted|已入場|เข้างานแล้ว')}'
         : '$table';
+  }
+
+  Future<void> _roster(List<Map<String, dynamic>> members, String title) async {
+    String query = '';
+    int filter = 0;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (c) => StatefulBuilder(
+          builder: (c, update) {
+            String t(String s) => reservationText(c, s);
+            final groups = [
+              t('全部|All|全部|ทั้งหมด'),
+              t('待分座|Unassigned|待分座|ยังไม่จัดที่นั่ง'),
+              t('待入场|Expected|待入場|รอเข้างาน'),
+              t('已入场|Admitted|已入場|เข้างานแล้ว'),
+            ];
+            final visible = members.where((m) {
+              final admitted = reservationFlag(m['admitted']);
+              return (filter == 0 ||
+                      filter == 1 && m['tableName'] == null ||
+                      filter == 2 && !admitted ||
+                      filter == 3 && admitted) &&
+                  "${m['nickname']} ${m['tableName'] ?? ''}"
+                      .toLowerCase()
+                      .contains(query);
+            }).toList();
+            return reservationScaffold(
+              c,
+              title: t('报名名单|Guest list|報名名單|รายชื่อ'),
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    onChanged: (v) =>
+                        update(() => query = v.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: const Color(0xff202020),
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: t('搜索昵称或卡座|Name or table|搜尋暱稱或卡座|ชื่อหรือโต๊ะ'),
+                      border: OutlineInputBorder(
+                        borderSide: BorderSide.none,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final (i, label) in groups.indexed)
+                        ChoiceChip(
+                          label: Text(label),
+                          showCheckmark: false,
+                          selected: filter == i,
+                          onSelected: (_) => update(() => filter = i),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (visible.isEmpty)
+                    Center(
+                      child: Text(t('暂无匹配的顾客|No matches|暫無匹配的顧客|ไม่พบลูกค้า')),
+                    ),
+                  for (final m in visible)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xff38322c),
+                        child: Icon(
+                          Icons.person_outline,
+                          color: reservationGold,
+                        ),
+                      ),
+                      title: Text('${m['nickname']}'),
+                      subtitle: Text(_guestSeat(c, m)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        final table = m['tableRef'];
+                        final others = members.where(
+                          (v) =>
+                              v != m && table != null && v['tableRef'] == table,
+                        );
+                        showModalBottomSheet<void>(
+                          context: c,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          backgroundColor: const Color(0xff202020),
+                          builder: (sheet) => SafeArea(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(22),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    '${m['nickname']}',
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  reservationRow(
+                                    t('报名详情|Registration|報名詳情|การลงทะเบียน'),
+                                    title,
+                                  ),
+                                  reservationRow(
+                                    t('卡座|Table|卡座|โต๊ะ'),
+                                    _guestSeat(c, m),
+                                  ),
+                                  reservationRow(
+                                    t('到店核销|Check-in|到店核銷|เช็คอิน'),
+                                    reservationFlag(m['admitted'])
+                                        ? groups[3]
+                                        : groups[2],
+                                  ),
+                                  if (others.isNotEmpty) ...[
+                                    const Divider(),
+                                    Text(
+                                      t(
+                                        '同桌成员|Table guests|同桌成員|เพื่อนร่วมโต๊ะ',
+                                      ),
+                                    ),
+                                    for (final other in others)
+                                      ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text('${other['nickname']}'),
+                                        trailing: Text(
+                                          reservationFlag(other['admitted'])
+                                              ? groups[3]
+                                              : groups[2],
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _assign() async {
@@ -495,6 +682,21 @@ class _AllocationDetailState extends State<PartyAllocationDetailPage> {
                     ),
                   ),
                   const SizedBox(height: 20),
+                  if (members.isNotEmpty)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        reservationText(c, '报名名单|Guest list|報名名單|รายชื่อ'),
+                      ),
+                      subtitle: Text(
+                        "${reservationText(c, '已入场|Admitted|已入場|เข้างานแล้ว')} ${members.where((m) => reservationFlag(m['admitted'])).length} / ${members.length}",
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right,
+                        color: reservationGold,
+                      ),
+                      onTap: () => _roster(members, "${party?['theme']}"),
+                    ),
                   if (members.isEmpty)
                     Text(
                       reservationText(

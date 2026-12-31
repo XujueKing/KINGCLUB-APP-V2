@@ -67,10 +67,11 @@ void main() {
       );
       await tester.tap(find.text('进入'));
       await tester.pumpAndSettle();
-      expect(find.text('发布AA邀请'), findsOneWidget);
+      expect(find.text('发布活动'), findsOneWidget);
       expect(find.text('周五排期'), findsOneWidget);
       expect(find.text('添加管理员'), findsNothing);
-      expect(find.byType(FilledButton), findsNWidgets(2));
+      expect(find.text('更多管理'), findsNothing);
+      expect(find.text('活动分座'), findsNothing);
     },
   );
 

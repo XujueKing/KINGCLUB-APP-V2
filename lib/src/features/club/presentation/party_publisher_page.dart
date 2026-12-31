@@ -1,3 +1,5 @@
+import '../data/together_party_draft.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../auth/data/auth_repository_provider.dart';
@@ -105,12 +107,14 @@ class _PartyPublisherState extends State<PartyPublisherPage> {
       loadLibrary: () async => data.artwork,
       refreshLibrary: () async => (await _workspace()).artwork,
       uploadArtwork: () async {
-        await Navigator.of(c).push(
-          MaterialPageRoute<void>(
-            builder: (_) => TogetherArtworkUploadPage(repository: publication),
+        return Navigator.of(c).push<TogetherArtwork>(
+          MaterialPageRoute<TogetherArtwork>(
+            builder: (_) => TogetherArtworkUploadPage(
+              repository: publication,
+              storeRef: data.canUploadArtwork ? data.store.ref : null,
+            ),
           ),
         );
-        return null;
       },
     );
   }

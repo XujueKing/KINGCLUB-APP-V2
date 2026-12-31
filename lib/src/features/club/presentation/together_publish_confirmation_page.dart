@@ -1,3 +1,5 @@
+import 'merchant_poster_panel.dart';
+
 import 'package:kingclub/src/core/formatters/money.dart';
 
 import '../data/together_rule_summary.dart';
@@ -6,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../auth/domain/auth_repository.dart';
+import '../../../core/media/cached_media_image.dart';
 import '../data/secure_together_publication.dart';
 import '../data/together_party_draft.dart';
 import 'friday_schedule_page.dart';
@@ -187,17 +190,115 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
           key: ValueKey(ref),
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              draft.theme,
-              style: const TextStyle(
-                color: legacyGold,
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
+            if (draft.official) ...[
+              reservationPanel(
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox.square(
+                        dimension: 72,
+                        child: CachedMediaImage(
+                          draft.background.url,
+                          alignment: Alignment.topCenter,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            draft.theme,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            draft.store.name,
+                            style: const TextStyle(color: legacyGold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(draft.store.name, style: const TextStyle(color: legacyGold)),
-            const SizedBox(height: 16),
+              if (draft.posters.length > 1 ||
+                  draft.poster.ref != draft.background.ref)
+                reservationPanel(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reservationText(context, '独立海报|Posters|獨立海報|โปสเตอร์'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 9,
+                        children: [
+                          for (final art in draft.posters)
+                            InkWell(
+                              onTap: () => previewMerchantPoster(context, art),
+                              child: CachedMediaImage(
+                                art.url,
+                                width: 49,
+                                height: 66,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              if (draft.description.isNotEmpty)
+                reservationPanel(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reservationText(
+                          context,
+                          '活动介绍|Description|活動介紹|รายละเอียด',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        draft.description,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ] else ...[
+              Text(
+                draft.theme,
+                style: const TextStyle(
+                  color: legacyGold,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(draft.store.name, style: const TextStyle(color: legacyGold)),
+              const SizedBox(height: 16),
+            ],
             reservationPanel(
               Column(
                 children: [
@@ -262,6 +363,17 @@ class _ConfirmationState extends State<TogetherPublishConfirmationPage> {
                         ? '${draft.capacity} 人'
                         : '${draft.capacity} 人（男 ${draft.maleSeats} · 女 ${draft.femaleSeats}）',
                   ),
+                  if (draft.official && draft.package == null)
+                    reservationRow(
+                      reservationText(
+                        context,
+                        '每桌套餐|Package per table|每桌套餐|แพ็กเกจต่อโต๊ะ',
+                      ),
+                      reservationText(
+                        context,
+                        '无套餐|No package|無套餐|ไม่มีแพ็กเกจ',
+                      ),
+                    ),
                   if (draft.package case final package?)
                     reservationRow(
                       daily

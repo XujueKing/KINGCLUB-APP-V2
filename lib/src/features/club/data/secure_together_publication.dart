@@ -231,6 +231,10 @@ class SecureTogetherPublication {
       fridays.sort();
     }
     return PartyPublisherWorkspace(
+      canUploadArtwork:
+          publisherType == "official" &&
+          (result["canUploadArtwork"] == 1 ||
+              result["canUploadArtwork"] == true),
       store: store,
       cityName: st['cityName'],
       tablesList: tables,
@@ -240,6 +244,35 @@ class SecureTogetherPublication {
       contractEndsAt: end,
       fridayStartsAt: fridays.take(2).toList(),
     );
+  }
+
+  Future<Map> manageKits(String storeRef, Map<String, dynamic> manage) async {
+    final session = await readSession();
+    final identity = _identity(session);
+    final items = <dynamic>[];
+    Map? first;
+    Object? cursor;
+    do {
+      final result = await _call(
+        'K261004001987',
+        {
+          'storeRef': storeRef,
+          'manage': {
+            ...manage,
+            (manage['action'] == 'kitList' ? 'before' : 'after'): ?cursor,
+          },
+        },
+        session!,
+        identity,
+      );
+      if (result['storeRef'] != storeRef || result['items'] is! List) {
+        _invalid();
+      }
+      first ??= result;
+      items.addAll(result['items']);
+      cursor = manage['action'] == 'kitSave' ? null : result['next'];
+    } while (cursor != null);
+    return {...first, 'items': items};
   }
 
   Future<List<TogetherPackage>> packages(String storeRef) async {
@@ -311,6 +344,7 @@ class SecureTogetherPublication {
   }
 
   Future<String> submitArtwork({
+    String? storeRef,
     required String requestRef,
     required String name,
     required Uint8List bytes,
@@ -324,6 +358,7 @@ class SecureTogetherPublication {
       'K261004001994',
       {
         'action': 'submit',
+        'storeRef': ?storeRef,
         'requestRef': requestRef,
         'name': name,
         'base64': base64Encode(bytes),
@@ -340,12 +375,26 @@ class SecureTogetherPublication {
     return status as String;
   }
 
-  Future<List<Map<String, String>>> myArtwork() async {
+  Future<void> removeArtwork(String ref, {String? storeRef}) async {
     final session = await readSession();
     final identity = _identity(session);
     final result = await _call(
       'K261004001994',
-      {'action': 'mine'},
+      {'action': 'remove', 'artworkRef': ref, 'storeRef': ?storeRef},
+      session!,
+      identity,
+    );
+    if (result['ref'] != ref || result['removed'] != true) {
+      _invalid();
+    }
+  }
+
+  Future<List<Map<String, String>>> myArtwork({String? storeRef}) async {
+    final session = await readSession();
+    final identity = _identity(session);
+    final result = await _call(
+      'K261004001994',
+      {'action': 'mine', 'storeRef': ?storeRef},
       session!,
       identity,
     );
@@ -368,6 +417,7 @@ class SecureTogetherPublication {
         'name': row['name'] as String,
         'status': row['status'] as String,
         'reason': row['reason'] as String? ?? '',
+        'url': row['url'] as String,
       };
     }).toList();
   }
@@ -436,7 +486,8 @@ class SecureTogetherPublication {
     required String requestRef,
   }) async {
     _ref(requestRef);
-    if (draft.package == null) {
+    if (draft.package == null &&
+        (!draft.official || draft.totalCostMinor != 0)) {
       throw const AuthFailure('TOGETHER_PACKAGE_REQUIRED', '请选择门店组局套餐');
     }
     if (!draft.backedPublication) {
@@ -473,7 +524,7 @@ class SecureTogetherPublication {
           if (draft.official)
             'tablePoolRefs': draft.reservedTables.map((v) => v.ref).toList(),
           'storeRef': draft.storeRef,
-          'packageRef': draft.package!.ref,
+          'packageRef': ?draft.package?.ref,
           if (draft.eligibilityRules.isNotEmpty)
             'eligibilityRules': draft.eligibilityRules,
           if (draft.maleSeats != null)

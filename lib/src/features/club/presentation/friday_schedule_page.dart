@@ -4,6 +4,7 @@ import '../../auth/domain/auth_repository.dart';
 import '../data/party_allocation.dart';
 import '../data/reservation_products.dart';
 import 'reservation_components.dart';
+import 'party_allocation_page.dart';
 
 typedef _Row = Map<String, dynamic>;
 
@@ -44,9 +45,13 @@ class FridaySchedulePage extends StatefulWidget {
     required this.storeRef,
     required this.storeName,
     this.call = callPartyAllocation,
+    this.partyRef,
+    this.hasSeating = false,
   });
 
   final String storeRef, storeName;
+  final String? partyRef;
+  final bool hasSeating;
   final PartyAllocationCall call;
 
   @override
@@ -57,6 +62,7 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
   _Row? data;
   Object? error;
   bool busy = false;
+  String? selectedSession;
 
   @override
   void initState() {
@@ -162,11 +168,21 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
 
   @override
   Widget build(BuildContext c) {
-    final slots = reservationRows(data?['slots']);
+    final slots = reservationRows(data?['slots'])
+        .where(
+          (s) => widget.partyRef == null || s['partyRef'] == widget.partyRef,
+        )
+        .toList();
+    final active = slots.where((s) => s['cancelStatus'] == null).toList();
+    final selected = active.any((r) => r['partyRef'] == selectedSession)
+        ? selectedSession
+        : active.firstOrNull?['partyRef'];
     final tables = data == null ? const <String, _Row>{} : _tables(data!);
     return reservationScaffold(
       c,
-      title: reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
+      title: widget.partyRef != null
+          ? reservationText(c, '活动详情|Event details|活動詳情|รายละเอียดกิจกรรม')
+          : reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
       actions: [
         IconButton(
           tooltip: reservationText(c, '刷新|Refresh|重新整理|รีเฟรช'),
@@ -203,7 +219,16 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
               _request,
             ),
           ],
-          if (data != null && slots.isEmpty)
+          if (data != null && slots.isEmpty && widget.partyRef != null)
+            reservationPanel(
+              Text(
+                reservationText(
+                  c,
+                  '本场排期已变更，请返回刷新|Schedule changed. Go back and refresh.|本場排期已變更，請返回重新整理|ตารางเปลี่ยน โปรดย้อนกลับและโหลดใหม่',
+                ),
+              ),
+            ),
+          if (data != null && slots.isEmpty && widget.partyRef == null)
             reservationPanel(
               Text(
                 reservationText(
@@ -212,10 +237,45 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
                 ),
               ),
             ),
-          for (final slot in slots)
-            if (slot['cancelStatus'] == null) _session(c, slot, tables),
+          if (active.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  for (final slot in active)
+                    ChoiceChip(
+                      showCheckmark: false,
+                      selectedColor: const Color(0xff473c30),
+                      backgroundColor: const Color(0xff202020),
+                      side: BorderSide(
+                        color: selected == slot['partyRef']
+                            ? reservationGold
+                            : Colors.transparent,
+                      ),
+                      label: Text(
+                        _venueTime(slot)
+                            .substring(5, 10)
+                            .replaceAll('-', ' / '),
+                        style: TextStyle(
+                          color: selected == slot['partyRef']
+                              ? reservationGold
+                              : Colors.white70,
+                        ),
+                      ),
+                      selected: slot['partyRef'] == selected,
+                      onSelected: (_) => setState(
+                        () => selectedSession = slot['partyRef'] as String,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          for (final slot in active)
+            if (slot['partyRef'] == selected) _session(c, slot, tables),
           if (data?['retireTemplateRef'] case final String ref
-              when ref.trim().isNotEmpty)
+              when ref.trim().isNotEmpty && widget.partyRef == null)
             TextButton(
               onPressed: busy ? null : () => _retire(ref),
               style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
@@ -257,6 +317,20 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (widget.partyRef != null &&
+              slot['theme'].toString().contains('卡颜')) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                'assets/legacy/aa/friday-cover.png',
+                width: double.infinity,
+                height: 160,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           Text(
             _venueTime(slot),
             style: const TextStyle(
@@ -297,6 +371,53 @@ class _FridayScheduleState extends State<FridaySchedulePage> {
             if (cancelStatus == 'review')
               SelectableText(slot['partyRef'] as String),
           ] else ...[
+            if (widget.partyRef != null) ...[
+              const Divider(color: Colors.white12, height: 24),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.groups_outlined,
+                  color: reservationGold,
+                ),
+                title: Text(
+                  reservationText(
+                    c,
+                    '报名名单与分座|Guests and seating|報名名單與分座|รายชื่อและที่นั่ง',
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  if (widget.hasSeating || (slot['paidCount'] as int) > 0) {
+                    await Navigator.push(
+                      c,
+                      MaterialPageRoute<bool>(
+                        builder: (_) => PartyAllocationDetailPage(
+                          storeRef: widget.storeRef,
+                          partyRef: widget.partyRef!,
+                          call: widget.call,
+                        ),
+                      ),
+                    );
+                    if (mounted) _request();
+                  } else {
+                    showModalBottomSheet<void>(
+                      context: c,
+                      builder: (c) => SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(
+                            reservationText(
+                              c,
+                              '暂无已付款顾客|No paid guests yet|暫無已付款顧客|ยังไม่มีแขกที่ชำระเงิน',
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
             if (requiredTables != null && !offerUnavailable)
               Text(
                 _tableRequirement(c, requiredTables),
@@ -489,48 +610,93 @@ class _FridayTablesState extends State<_FridayTables> {
                       ),
                     ),
                   )
-                : ListView.builder(
-                    itemCount: rows.length + (more ? 1 : 0),
-                    itemBuilder: (c, index) {
-                      if (index == rows.length) {
-                        return TextButton(
-                          onPressed: busy ? null : () => _request(save: false),
-                          child: Text(
-                            reservationText(
-                              c,
-                              '加载更多桌台|More tables|載入更多桌台|โหลดโต๊ะเพิ่ม',
-                            ),
-                          ),
-                        );
-                      }
-                      final row = rows[index], ref = row['ref'] as String;
-                      final taken = unavailable.contains(ref);
-                      final checked = selected.contains(ref);
-                      return CheckboxListTile(
-                        key: ValueKey('friday-table-$ref'),
-                        value: checked,
-                        activeColor: reservationGold,
-                        checkColor: Colors.black,
-                        title: Text(row['name'] as String),
-                        subtitle: Text(
-                          taken
-                              ? reservationText(
-                                  c,
-                                  '该时段已占用|In use for this session|該時段已佔用|ไม่ว่างในช่วงนี้',
-                                )
-                              : '${row['capacity']} ${reservationText(c, '座|seats|席|ที่นั่ง')}',
+                : LayoutBuilder(
+                    builder: (c, box) {
+                      final width = box.maxWidth - 32;
+                      final columns =
+                          width < 318 ||
+                              MediaQuery.textScalerOf(c).scale(14) > 18
+                          ? 1
+                          : 2;
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
                         ),
-                        onChanged:
-                            busy ||
-                                taken ||
-                                (!checked && selected.length >= limit)
-                            ? null
-                            : (v) => setState(() {
-                                v == true
-                                    ? selected.add(ref)
-                                    : selected.remove(ref);
-                                error = null;
-                              }),
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: List.generate(rows.length + (more ? 1 : 0), (
+                            index,
+                          ) {
+                            if (index == rows.length) {
+                              return TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _request(save: false),
+                                child: Text(
+                                  reservationText(
+                                    c,
+                                    '加载更多桌台|More tables|載入更多桌台|โหลดโต๊ะเพิ่ม',
+                                  ),
+                                ),
+                              );
+                            }
+                            final row = rows[index], ref = row['ref'] as String;
+                            final taken = unavailable.contains(ref);
+                            final checked = selected.contains(ref);
+                            return SizedBox(
+                              width: (width - 10 * (columns - 1)) / columns,
+                              child: Material(
+                                color: Colors.transparent,
+                                child: CheckboxListTile(
+                                  key: ValueKey('friday-table-$ref'),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  tileColor: checked
+                                      ? const Color(0xff39322b)
+                                      : const Color(0xff202020),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                    side: BorderSide(
+                                      color: checked
+                                          ? reservationGold
+                                          : Colors.white10,
+                                    ),
+                                  ),
+                                  value: checked,
+                                  activeColor: reservationGold,
+                                  checkColor: Colors.black,
+                                  title: Text(
+                                    row['name'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    taken
+                                        ? reservationText(
+                                            c,
+                                            '该时段已占用|In use for this session|該時段已佔用|ไม่ว่างในช่วงนี้',
+                                          )
+                                        : '${row['capacity']} ${reservationText(c, '座|seats|席|ที่นั่ง')}',
+                                  ),
+                                  onChanged:
+                                      busy ||
+                                          taken ||
+                                          (!checked && selected.length >= limit)
+                                      ? null
+                                      : (v) => setState(() {
+                                          v == true
+                                              ? selected.add(ref)
+                                              : selected.remove(ref);
+                                          error = null;
+                                        }),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
                       );
                     },
                   ),

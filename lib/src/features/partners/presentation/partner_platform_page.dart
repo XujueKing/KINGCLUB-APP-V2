@@ -1,3 +1,4 @@
+import '../../club/presentation/merchant_kits.dart';
 import '../../club/presentation/party_publisher_page.dart';
 import '../../club/presentation/party_allocation_page.dart';
 import '../../club/presentation/friday_schedule_page.dart';
@@ -6,6 +7,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../club/data/party_allocation.dart';
+import '../../club/data/reservation_products.dart';
 
 import '../../../core/design_system/king_components.dart';
 import '../../../core/design_system/king_control_sizes.dart';
@@ -38,6 +43,8 @@ import 'partner_withdrawal_history_page.dart';
 import 'partner_customer_directory_page.dart';
 import '../../scanner/presentation/member_scanner_page.dart';
 import '../../auth/domain/auth_repository.dart';
+
+part 'merchant_workspace.dart';
 
 Widget _title(BuildContext context, String value) => Text(
   value,
@@ -1354,234 +1361,6 @@ class _MerchantPage extends StatefulWidget {
   State<_MerchantPage> createState() => _MerchantState();
 }
 
-class _MerchantState extends State<_MerchantPage> {
-  late Future<Map<String, dynamic>> result = widget.call({
-    'action': 'merchant',
-    'storeRef': widget.store['ref'],
-  });
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xff111111),
-    appBar: kingAppBar(
-      context: context,
-      title: _title(context, partnerText(context, 'merchant')),
-      centerTitle: true,
-      foregroundColor: Colors.white,
-      actions: [
-        IconButton(
-          tooltip: partnerText(context, 'title'),
-          onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.swap_horiz),
-        ),
-      ],
-    ),
-    body: FutureBuilder<Map<String, dynamic>>(
-      future: result,
-      builder: (c, s) {
-        if (s.hasError) {
-          return Center(
-            child: TextButton(
-              onPressed: () => setState(
-                () => result = widget.call({
-                  'action': 'merchant',
-                  'storeRef': widget.store['ref'],
-                }),
-              ),
-              child: Text(partnerText(c, 'retry')),
-            ),
-          );
-        }
-        if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        final store = s.data!['store'] as Map;
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            _panel(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.storefront_outlined, color: _gold, size: 40),
-                  const SizedBox(height: 16),
-                  Text(
-                    store['name'] as String,
-                    style: const TextStyle(fontSize: 22),
-                  ),
-                  const SizedBox(height: 16),
-                  Text('${partnerText(c, 'address')}\n${store['address']}'),
-                  const SizedBox(height: 16),
-                  Text('${partnerText(c, 'currency')} · ${store['currency']}'),
-                  if (store['currency'] == 'CNY') ...[
-                    const SizedBox(height: 20),
-                    _button(
-                      partnerText(c, 'commissionPolicy'),
-                      () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => PartnerPolicyPage(
-                            call: widget.call,
-                            storeRef: widget.store['ref'] as String,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            _button(
-              reservationText(
-                c,
-                '活动管理员|Activity managers|活動管理員|ผู้จัดการกิจกรรม',
-              ),
-              () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => _ActivityAccess(
-                    store: widget.store,
-                    call: widget.call,
-                    owner: true,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              reservationText(
-                c,
-                '发布AA邀请|Publish AA invitation|發布AA邀請|เผยแพร่คำเชิญ AA',
-              ),
-              () => Navigator.of(context).push<String>(
-                MaterialPageRoute(
-                  builder: (_) => PartyPublisherPage(
-                    storeRef: widget.store['ref'] as String,
-                  ),
-                ),
-              ),
-            ),
-            if (store['currency'] == 'CNY') ...[
-              const SizedBox(height: 20),
-              _button(
-                storePartySettingsTitle(c),
-                () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => StorePartySettingsPage(
-                      storeRef: widget.store['ref'] as String,
-                      storeName: store['name'] as String,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 20),
-            _button(
-              admissionStaffTitle(c),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => AdmissionStaffPage(
-                    storeRef: widget.store['ref'] as String,
-                    storeName: store['name'] as String,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              reservationText(c, '周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => FridaySchedulePage(
-                    storeRef: widget.store['ref'] as String,
-                    storeName: store['name'] as String,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              reservationText(
-                c,
-                '活动分座|Activity seating|活動分座|จัดที่นั่งกิจกรรม',
-              ),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PartyAllocationPage(
-                    storeRef: widget.store['ref'] as String,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              reservationText(c, '预订产品|Reservation products|預訂產品|รายการจอง'),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ReservationProductsPage(
-                    storeRef: widget.store['ref'] as String,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              partnerText(c, 'hosting'),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PartnerHostingPage(
-                    call: widget.call,
-                    storeRef: widget.store['ref'] as String,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              partnerText(c, 'monthlyTasks'),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => MonthlyContractsPage(
-                    storeRef: widget.store['ref'] as String,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              procurementText(c, [
-                '采购审批 / 清单',
-                'Procurement approval / list',
-                '採購審批 / 清單',
-                'อนุมัติ / รายการจัดซื้อ',
-              ]),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      ProcurementPage(storeRef: widget.store['ref'] as String),
-                ),
-              ),
-            ),
-            Text(
-              partnerText(c, 'merchantNote'),
-              style: const TextStyle(color: Colors.white60, height: 1.5),
-            ),
-            const SizedBox(height: 20),
-            _button(
-              partnerText(c, 'publishTask'),
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PartnerTasksPage(
-                    call: widget.call,
-                    storeRef: widget.store['ref'] as String,
-                    management: true,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 Future<void> openMerchantPlatform(
   BuildContext context,
   List<Map<String, dynamic>> stores, {
@@ -1615,22 +1394,16 @@ Future<void> openMerchantPlatform(
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
-      builder: (_) => selected!['activityOnly'] == true
-          ? _ActivityAccess(store: selected, call: api, owner: false)
-          : _MerchantPage(store: selected, call: api),
+      builder: (_) => _MerchantPage(store: selected!, call: api),
     ),
   );
 }
 
 class _ActivityAccess extends StatefulWidget {
-  const _ActivityAccess({
-    required this.store,
-    required this.call,
-    required this.owner,
-  });
+  const _ActivityAccess({required this.store, required this.call});
   final Map<String, dynamic> store;
   final PartnerCall call;
-  final bool owner;
+
   @override
   State<_ActivityAccess> createState() => _ActivityAccessState();
 }
@@ -1648,7 +1421,7 @@ class _ActivityAccessState extends State<_ActivityAccess> {
   @override
   void initState() {
     super.initState();
-    if (widget.owner) load();
+    load();
   }
 
   @override
@@ -1738,61 +1511,39 @@ class _ActivityAccessState extends State<_ActivityAccess> {
         const SizedBox(height: 12),
         Text(scope, style: const TextStyle(color: _gold)),
         const SizedBox(height: 24),
-        if (widget.owner) ...[
-          TextField(
-            controller: member,
-            enabled: !busy,
-            textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(
-              labelText: t('会员号|Member ID|會員號|รหัสสมาชิก'),
-              hintText: 'KM…',
-            ),
+
+        TextField(
+          controller: member,
+          enabled: !busy,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(
+            labelText: t('会员号|Member ID|會員號|รหัสสมาชิก'),
+            hintText: 'KM…',
           ),
-          const SizedBox(height: 16),
-          _button(
-            t('添加管理员|Add manager|新增管理員|เพิ่มผู้จัดการ'),
-            busy ? null : () => change(member.text.trim().toUpperCase(), true),
-          ),
-          if (busy) const LinearProgressIndicator(),
-          if (failed)
-            TextButton(
-              onPressed: () => load(),
-              child: Text(
-                t(
-                  '操作失败，核对权限和会员号后点击刷新|Check access and member ID, tap to reload|操作失敗，核對權限和會員號後點擊刷新|ตรวจสอบรหัสและสิทธิ์ แตะเพื่อรีเฟรช',
-                ),
-              ),
-            ),
-          for (final id in managers)
-            ListTile(
-              title: Text(id),
-              trailing: TextButton(
-                onPressed: busy ? null : () => change(id, false),
-                child: Text(t('撤销|Revoke|撤銷|เพิกถอน')),
-              ),
-            ),
-        ] else ...[
-          _button(
-            t('发布AA邀请|Publish AA invitation|發布AA邀請|เผยแพร่คำเชิญ AA'),
-            () => Navigator.push(
-              context,
-              MaterialPageRoute<String>(
-                builder: (_) => PartyPublisherPage(storeRef: shop),
+        ),
+        const SizedBox(height: 16),
+        _button(
+          t('添加管理员|Add manager|新增管理員|เพิ่มผู้จัดการ'),
+          busy ? null : () => change(member.text.trim().toUpperCase(), true),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        if (failed)
+          TextButton(
+            onPressed: () => load(),
+            child: Text(
+              t(
+                '操作失败，核对权限和会员号后点击刷新|Check access and member ID, tap to reload|操作失敗，核對權限和會員號後點擊刷新|ตรวจสอบรหัสและสิทธิ์ แตะเพื่อรีเฟรช',
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          _button(
-            t('周五排期|Friday schedule|週五排期|ตารางวันศุกร์'),
-            () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    FridaySchedulePage(storeRef: shop, storeName: name),
-              ),
+        for (final id in managers)
+          ListTile(
+            title: Text(id),
+            trailing: TextButton(
+              onPressed: busy ? null : () => change(id, false),
+              child: Text(t('撤销|Revoke|撤銷|เพิกถอน')),
             ),
           ),
-        ],
       ],
     ),
   );

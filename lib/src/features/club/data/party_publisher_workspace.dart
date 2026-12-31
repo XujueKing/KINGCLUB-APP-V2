@@ -9,10 +9,12 @@ class PartyPublisherWorkspace implements TogetherStoreRepository {
     required this.tablesList,
     required this.packages,
     required this.artwork,
+    this.canUploadArtwork = false,
     this.contractStartsAt,
     this.contractEndsAt,
     this.fridayStartsAt = const [],
   });
+  final bool canUploadArtwork;
   final TogetherStore store;
   final String cityName;
   final List<TogetherTable> tablesList;

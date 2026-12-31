@@ -1,3 +1,4 @@
+import '../data/together_party_draft.dart';
 import '../../../core/design_system/king_language.dart';
 import 'together_artwork_upload_page.dart';
 
@@ -194,13 +195,12 @@ class _TogetherEntryPageState extends State<TogetherEntryPage> {
         stores: personalStores,
         publication: personalPublication,
         uploadArtwork: () async {
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute(
+          return Navigator.of(context).push<TogetherArtwork>(
+            MaterialPageRoute<TogetherArtwork>(
               builder: (_) =>
                   TogetherArtworkUploadPage(repository: personalPublication),
             ),
           );
-          return null;
         },
       );
     }

@@ -1,3 +1,5 @@
+import 'merchant_kits.dart';
+
 import 'package:kingclub/src/core/design_system/king_switch.dart';
 import 'package:kingclub/src/core/design_system/king_control_sizes.dart';
 import 'package:kingclub/src/core/formatters/money.dart';
@@ -9,6 +11,8 @@ import '../../../core/design_system/king_theme.dart';
 import '../../../core/media/cached_media_image.dart';
 import '../../auth/domain/auth_repository.dart';
 import '../data/together_party_draft.dart';
+import '../data/party_publisher_workspace.dart';
+import '../../../core/session/member_qr_memory.dart';
 import '../data/together_rule_summary.dart';
 import '../data/together_play.dart';
 import '../data/together_store.dart';
@@ -18,6 +22,7 @@ import 'together_publish_confirmation_page.dart';
 import 'together_store_picker_page.dart';
 import 'legacy_club_components.dart';
 import 'friday_schedule_page.dart';
+import 'merchant_poster_panel.dart';
 import '../../../core/design_system/king_components.dart';
 
 class TogetherPartyCreatePage extends StatefulWidget {
@@ -78,6 +83,8 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       _capacity = TextEditingController(text: '6'),
       _price = TextEditingController(),
       _total = TextEditingController();
+  bool get _merchantForm =>
+      _official && widget.stores is PartyPublisherWorkspace;
   bool get _official => widget.publisherType == 'official';
   bool get _guided => widget.personal || widget.publisherType != null;
   final _welcome = TextEditingController();
@@ -112,12 +119,20 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   );
   TogetherArtwork? _background;
   List<TogetherArtwork>? _refreshedLibrary;
-  final List<TogetherArtwork> _posters = [];
-  TogetherArtwork? get _poster => _posters.firstOrNull;
+  List<TogetherArtwork> _posters = [];
+  TogetherArtwork? get _poster =>
+      _posters.firstOrNull ?? (_merchantForm ? _background : null);
   bool _busy = false;
   String? _error;
   TogetherStore? _store;
   TogetherPackage? _package;
+  bool _none = false;
+  late final _kits = MerchantKits(
+    _workspace.store.ref,
+    _workspace.store.name,
+    _workspace.packages,
+    widget.publication,
+  );
   TogetherTable? _table;
   final List<TogetherTable> _tablePool = [];
   int get _tableCapacity => _official
@@ -125,6 +140,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       : (_table?.maximumSeats ?? 0);
   int get _packageCount => _official ? _tablePool.length : 1;
   void _updatePackageTotal() {
+    if (_none) _total.text = "0";
     if (_package != null) {
       _total.text = (_package!.baseTotalMinor * _packageCount / 100)
           .toStringAsFixed(2);
@@ -150,6 +166,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     }
     if (_store != null) _place.text = _store!.address;
     if (_table != null) _capacity.text = '${_table!.maximumSeats.clamp(2, 6)}';
+    if (_merchantForm) _restoreOfficial();
   }
 
   @override
@@ -555,8 +572,15 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         selected = await widget.uploadArtwork();
         if (!mounted) return;
       }
-      if (!upload || widget.refreshLibrary != null) {
-        if (upload || refresh) {
+      if (upload && widget.refreshLibrary != null) {
+        _refreshedLibrary = await widget.refreshLibrary!();
+        if (!mounted) return;
+        final refs = _refreshedLibrary!.map((a) => a.ref).toSet();
+        _posters.removeWhere((a) => !refs.contains(a.ref));
+        if (!refs.contains(_background?.ref)) _background = null;
+      }
+      if (!upload) {
+        if (refresh) {
           _refreshedLibrary = await widget.refreshLibrary!();
         }
         final items =
@@ -566,6 +590,11 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
             .where((a) => a.status == TogetherArtworkStatus.approved)
             .toList();
         if (!mounted) return;
+        if (_merchantForm && poster) {
+          final picks = await chooseMerchantPosters(context, library, _posters);
+          if (mounted && picks != null) setState(() => _posters = picks);
+          return;
+        }
         selected = await showModalBottomSheet<TogetherArtwork>(
           context: context,
           backgroundColor: const Color(0xFF191919),
@@ -575,7 +604,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                 ? const Padding(
                     padding: EdgeInsets.all(30),
                     child: Text(
-                      '暂无已审核通过的素材',
+                      '暂无可用素材',
                       style: TextStyle(color: Colors.white70),
                     ),
                   )
@@ -632,6 +661,20 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       _error = null;
     });
     try {
+      if (_merchantForm) {
+        final choice = await _kits.choose(context, _package, _none);
+        if (!mounted) return;
+        setState(() {
+          if (choice != null) {
+            _package = choice.value;
+            _none = _package == null;
+          } else {
+            _package = _kits.active(_package?.ref);
+          }
+          _updatePackageTotal();
+        });
+        return;
+      }
       final packages = await _loadPackages!(store.ref);
       if (!mounted || _store != store) return;
       final selected = await showModalBottomSheet<TogetherPackage>(
@@ -658,6 +701,9 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                           '¥${moneyAmount((p.baseTotalMinor / 100))}',
                           style: const TextStyle(color: Colors.white70),
                         ),
+                        trailing: _merchantForm && _package == p
+                            ? const Icon(Icons.check, color: _optionGold)
+                            : null,
                         onTap: () => Navigator.pop(sheet, p),
                       ),
                   ],
@@ -696,7 +742,9 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         ? 0
         : TogetherPartyDraft.parseMoney(_price.text);
     final total = TogetherPartyDraft.parseMoney(_total.text);
-    if (_loadPackages != null && _package == null) {
+    if (_loadPackages != null &&
+        _package == null &&
+        !(_merchantForm && _none)) {
       setState(() => _error = '请选择门店组局套餐');
       return;
     }
@@ -708,6 +756,14 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         _background == null ||
         _poster == null) {
       setState(() => _error = '请完整填写时间、人数、费用，并选择背景和海报');
+      return;
+    }
+    if (_merchantForm && _usesOverage && _maximumAge.text.isEmpty) {
+      setState(
+        () => _error = _tr(
+          '超龄加价需要设置年龄上限|Set a maximum age for the surcharge|超齡加價需要設定年齡上限|กรุณากำหนดอายุสูงสุดก่อนคิดค่าบริการเพิ่ม',
+        ),
+      );
       return;
     }
     final minimumAge = int.tryParse(_minimumAge.text.trim());
@@ -756,8 +812,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       priceMinor: price,
       totalCostMinor: total,
       description: [
-        if (_guided) _welcome.text.trim(),
+        if (_guided && !_merchantForm) _welcome.text.trim(),
         _description.text.trim(),
+        if (_merchantForm && _welcome.text.trim().isNotEmpty)
+          '${_tr("参加规则|Entry rules|參加規則|กติกา")}\n${_welcome.text.trim()}',
       ].where((text) => text.isNotEmpty).join('\n\n'),
       background: _background!,
       poster: _poster!,
@@ -805,7 +863,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
             ),
           ),
         );
-        if (mounted && partyRef != null) Navigator.of(context).pop(partyRef);
+        if (mounted && partyRef != null) {
+          if (_merchantForm) _saved.remove(_draftKey);
+          Navigator.of(context).pop(partyRef);
+        }
       } else {
         await widget.onReview!(draft);
       }
@@ -835,10 +896,15 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           : TextInputType.text,
       decoration: InputDecoration(
         contentPadding: compact ? const EdgeInsets.all(12) : null,
+        floatingLabelBehavior: _merchantForm && number
+            ? FloatingLabelBehavior.always
+            : FloatingLabelBehavior.auto,
         labelText: label,
         labelStyle: const TextStyle(color: legacyGold),
         filled: true,
-        fillColor: const Color(0xFF202020),
+        fillColor: _merchantForm
+            ? const Color(0xff2c2b29)
+            : const Color(0xFF202020),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide.none,
@@ -871,7 +937,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
           const SizedBox(height: 8),
           SizedBox(height: 90, child: CachedMediaImage(asset.url)),
           Text(switch (asset.status) {
-            TogetherArtworkStatus.approved => '审核通过',
+            TogetherArtworkStatus.approved => _merchantForm ? '已可用' : '审核通过',
             TogetherArtworkStatus.pending => '审核中，通过后可发布',
             TogetherArtworkStatus.rejected =>
               asset.rejectionReason ?? '审核未通过，请重新选择',
@@ -1162,7 +1228,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         _excludedSigns.isNotEmpty ||
         _excludedAnimals.isNotEmpty;
     const gold = TextStyle(color: legacyGold);
-    final padding = _guided ? 28.0 : 0.0;
+    final padding = _guided && !_merchantForm ? 28.0 : 0.0;
     return ExpansionTile(
       title: Text(
         tr('更多参加条件|More requirements|更多參加條件|เงื่อนไขเพิ่มเติม'),
@@ -1203,7 +1269,10 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                 value: _allowOverage,
                 onChanged: _busy
                     ? null
-                    : (v) => setState(() => _allowOverage = v),
+                    : (v) => setState(() {
+                        _allowOverage = v;
+                        if (v && _merchantForm) _ageEnabled = true;
+                      }),
               ),
             ],
           ),
@@ -1497,6 +1566,1016 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
     });
   }
 
+  PartyPublisherWorkspace get _workspace =>
+      widget.stores as PartyPublisherWorkspace;
+  String _tr(String labels) => reservationText(context, labels);
+  List<TogetherArtwork> get _covers => (_refreshedLibrary ?? _workspace.artwork)
+      .where((a) => a.status == TogetherArtworkStatus.approved)
+      .toList();
+
+  // Drafts live only for this account session. Resolve all choices against the latest store workspace.
+  static final _saved = <(int, String), Map<String, dynamic>>{};
+  late final _draftKey = (
+    MemberQrMemory.presentationGeneration,
+    widget.initialStore!.ref,
+  );
+  Map<String, TextEditingController> get _inputs => {
+    'name': _theme,
+    'price': _price,
+    'count': _capacity,
+    'intro': _description,
+    'rules': _welcome,
+    'male': _maleSeats,
+    'female': _femaleSeats,
+    'maleScore': _maleScore,
+    'femaleScore': _femaleScore,
+    'min': _minimumAge,
+    'max': _maximumAge,
+    'extra': _overagePrice,
+  };
+  void _saveOfficial() {
+    _saved[_draftKey] = {
+      for (final e in _inputs.entries) e.key: e.value.text,
+      'start': _start,
+      'end': _end,
+      'friday': _fridayStart,
+      'days': _dailyCount,
+      'cover': _background?.ref,
+      'posters': _posters.map((a) => a.ref).toList(),
+      'tables': _tablePool.map((a) => a.ref).toList(),
+      'pack': _package?.ref,
+      'none': _none,
+      'fee': _fee,
+      'ratio': _genderRatio,
+      'coins': _allowCoins,
+      'auto': _autoSeatHours,
+      'over': _allowOverage,
+      'xp': _minimumExperience,
+      'signs': _excludedSigns.toList(),
+      'animals': _excludedAnimals.toList(),
+    };
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _tr(
+            '草稿已保存，本次登录期间可继续编辑|Draft saved for this session|草稿已儲存，本次登入期間可繼續編輯|บันทึกร่างสำหรับรอบนี้แล้ว',
+          ),
+        ),
+      ),
+    );
+    widget.onBack();
+  }
+
+  void _restoreOfficial() {
+    _saved.removeWhere((key, _) => key.$1 != _draftKey.$1);
+    final d = _saved[_draftKey];
+    if (d == null) return;
+    for (final e in _inputs.entries) {
+      e.value.text = d[e.key];
+    }
+    _start = d['start'];
+    _end = d['end'];
+    _dailyCount = d['days'];
+    _fridayStart = widget.fridayStartsAt
+        .where((v) => v == d['friday'] && v.isAfter(DateTime.now()))
+        .firstOrNull;
+    if (d['friday'] != null && _fridayStart == null) {
+      _start = null;
+      _end = null;
+    }
+    _scoreEnabled = _maleScore.text.isNotEmpty || _femaleScore.text.isNotEmpty;
+    _ageEnabled = _minimumAge.text.isNotEmpty || _maximumAge.text.isNotEmpty;
+    _fee = d['fee'];
+    _genderRatio = d['ratio'];
+    _allowCoins = d['coins'];
+    _autoSeatHours = d['auto'];
+    _allowOverage = d['over'];
+    _minimumExperience = d['xp'];
+    _excludedSigns.addAll(d['signs']);
+    _excludedAnimals.addAll(d['animals']);
+    final byRef = {for (final a in _covers) a.ref: a};
+    _background = byRef[d['cover']];
+    _posters.addAll([for (final id in d['posters']) ?byRef[id]]);
+    _tablePool.clear();
+    _tablePool.addAll(
+      _workspace.tablesList.where((v) => d['tables'].contains(v.ref)),
+    );
+    _table = _tablePool.firstOrNull;
+    _none = d['none'] == true;
+    final ref = d['pack'] as String?;
+    _package = _kits.active(ref);
+    if (ref != null && ref.startsWith('kit_')) {
+      _kits.read().then((_) {
+        if (mounted && _package == null && !_none) {
+          setState(() {
+            _package = _kits.active(ref);
+            _updatePackageTotal();
+          });
+        }
+      });
+    }
+    _updatePackageTotal();
+  }
+
+  Future<void> _chooseDay() async {
+    final range = _startRange()!;
+    final day = await showDatePicker(
+      context: context,
+      firstDate: range.start,
+      lastDate: range.end,
+      initialDate: _start != null && _start!.isAfter(range.start)
+          ? _start
+          : range.start,
+    );
+    if (day == null || !mounted) return;
+    final duration = _end?.difference(_start!) ?? const Duration(hours: 6);
+    setState(() {
+      _start = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        _start?.hour ?? 20,
+        _start?.minute ?? 0,
+      );
+      _end = _start!.add(duration);
+    });
+  }
+
+  Future<void> _chooseClock(bool start) async {
+    if (_start == null) await _chooseDay();
+    if (!mounted || _start == null) return;
+    final clock = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(start ? _start! : _end!),
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (clock == null || !mounted) return;
+    setState(() {
+      final day = _start!;
+      final value = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        clock.hour,
+        clock.minute,
+      );
+      if (start) _start = value;
+      final finish = start
+          ? DateTime(day.year, day.month, day.day, _end!.hour, _end!.minute)
+          : value;
+      _end = finish.isAfter(_start!)
+          ? finish
+          : finish.add(const Duration(days: 1));
+    });
+  }
+
+  Widget _formPanel(List<Widget> children, {bool compact = false}) => Material(
+    color: const Color(0xff202020),
+    borderRadius: BorderRadius.circular(16),
+    clipBehavior: Clip.antiAlias,
+    child: Padding(
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 15)
+          : const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
+  Widget _pair(Widget first, Widget second, {int secondFlex = 1}) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: first),
+      const SizedBox(width: 12),
+      Expanded(flex: secondFlex, child: second),
+    ],
+  );
+  Widget _valueButton(String label, String value, VoidCallback? onTap) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: InkWell(
+          onTap: onTap,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: label,
+              labelStyle: const TextStyle(color: legacyGold),
+              filled: true,
+              fillColor: const Color(0xff2c2b29),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    value,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                  ),
+                ),
+                if (onTap != null)
+                  const Icon(Icons.expand_more, color: legacyGold, size: 17),
+              ],
+            ),
+          ),
+        ),
+      );
+  Widget _eventFields() {
+    final weekly = _fridayStart != null;
+    String clock(DateTime? value) => value == null
+        ? '--:--'
+        : weekly
+        ? TogetherPartySchedule.beijingTime(value).substring(11)
+        : reservationDate(value).substring(11);
+    final nextDay =
+        weekly || _end != null && !DateUtils.isSameDay(_start, _end);
+    return _formPanel([
+      _field(_tr('活动名称|Event name|活動名稱|ชื่อกิจกรรม'), _theme),
+      Text(
+        _tr('活动封面|Cover|活動封面|ภาพปก'),
+        style: const TextStyle(color: legacyGold),
+      ),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 72,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            for (final cover in _covers)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Semantics(
+                  label: cover.name,
+                  selected: _background?.ref == cover.ref,
+                  button: true,
+                  child: InkWell(
+                    key: ValueKey('cover-${cover.ref}'),
+                    onTap: () => setState(() {
+                      _background = cover;
+                      _error = null;
+                    }),
+                    child: Container(
+                      width: 72,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(11),
+                        color: const Color(0xff302d29),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CachedMediaImage(
+                            cover.url,
+                            placeholder: const Icon(
+                              Icons.photo_outlined,
+                              color: legacyGold,
+                            ),
+                            cacheWidth: 240,
+                            alignment: Alignment.topCenter,
+                            errorBuilder: (_, _, _) => Center(
+                              child: Text(
+                                cover.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          if (_background?.ref == cover.ref)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(color: legacyGold, width: 2),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: const Align(
+                                alignment: Alignment.topRight,
+                                child: Icon(
+                                  Icons.check_circle,
+                                  color: legacyGold,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _pickArtwork(false, upload: true),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: legacyGold,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.add_photo_alternate_outlined),
+                  Text(_tr('上传|Upload|上傳|อัปโหลด')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 18),
+      if (weekly)
+        _fridayDates(
+          widget.fridayStartsAt.where((v) => v.isAfter(DateTime.now())),
+        )
+      else
+        _valueButton(
+          _tr('活动日期|Date|活動日期|วันที่'),
+          _start == null
+              ? _tr('选择日期|Choose date|選擇日期|เลือกวันที่')
+              : reservationDate(_start).substring(0, 10),
+          _chooseDay,
+        ),
+      if (_daily)
+        _valueButton(
+          _tr('连续天数|Days|連續天數|จำนวนวัน'),
+          '$_dailyCount',
+          () => _wheel(
+            _tr('连续天数|Days|連續天數|จำนวนวัน'),
+            [
+              [
+                for (int i = 2; i <= TogetherPartyDraft.maxDailyCount; i++)
+                  '$i',
+              ],
+            ],
+            [_dailyCount - 2],
+            (v) => _dailyCount = v.first + 2,
+          ),
+        ),
+      _pair(
+        _valueButton(
+          _tr('开始时间|Start|開始時間|เวลาเริ่ม'),
+          clock(_activeStart),
+          weekly ? null : () => _chooseClock(true),
+        ),
+        _valueButton(
+          _tr('结束时间|End|結束時間|เวลาจบ'),
+          (nextDay ? _tr('次日 |Next day |次日 |วันถัดไป ') : '') +
+              clock(_activeEnd),
+          weekly ? null : () => _chooseClock(false),
+        ),
+      ),
+      _pair(
+        _fee == TogetherFeeMode.aa
+            ? _field(
+                _tr(
+                  _usesGenderPricing
+                      ? '女士每人金额（元）|Women (¥)|女士每人金額（元）|ผู้หญิง (¥)'
+                      : '报名费（元 / 人）|Fee (¥ / guest)|報名費（元 / 人）|ค่าจอง (¥)',
+                ),
+                _price,
+                number: true,
+              )
+            : _valueButton(
+                _tr('费用方式|Payment|費用方式|การชำระ'),
+                _fee == TogetherFeeMode.menPay ? '男A女免' : '我请客',
+                null,
+              ),
+        _field(_tr('人数上限|Capacity|人數上限|จำนวนคน'), _capacity, number: true),
+      ),
+      _field(_tr('活动介绍|Description|活動介紹|รายละเอียด'), _description, lines: 3),
+    ]);
+  }
+
+  bool _expandedTables = false, _ageEnabled = false, _scoreEnabled = false;
+  static const _optionGold = Color(0xffe4c8a0);
+
+  void _changeTables(TogetherTable? table) {
+    setState(() {
+      if (table == null) {
+        if (_tablePool.isEmpty) {
+          _tablePool.addAll(_workspace.tablesList.take(30));
+        } else {
+          _tablePool.clear();
+        }
+      } else if (!_tablePool.remove(table)) {
+        if (_tablePool.length >= 30) {
+          _error = _tr('最多选择30桌|Maximum 30 tables|最多選擇30桌|สูงสุด 30 โต๊ะ');
+          return;
+        }
+        _tablePool.add(table);
+      }
+      _table = _tablePool.firstOrNull;
+      _updatePackageTotal();
+      _error = null;
+    });
+  }
+
+  Widget _tableTile(TogetherTable table) {
+    final active = _tablePool.contains(table);
+    return Semantics(
+      button: true,
+      selected: active,
+      child: InkWell(
+        onTap: () => _changeTables(table),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 61),
+          decoration: BoxDecoration(
+            color: const Color(0xff232323),
+            gradient: active
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xff43382b), Color(0xff302a23)],
+                  )
+                : null,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active ? const Color(0xffb69a73) : const Color(0x09ffffff),
+            ),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      table.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: active ? const Color(0xfff1d5ae) : Colors.white,
+                      ),
+                    ),
+                    Text(
+                      '${table.maximumSeats} ${_tr("座|seats|席|ที่นั่ง")}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: active
+                            ? const Color(0xffcaaf8e)
+                            : Colors.white60,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (active)
+                const Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Icon(Icons.check, size: 14, color: _optionGold),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _beforeStart(int h) =>
+      _tr('开场前 $h 小时|$h h before start|開場前 $h 小時|ก่อนเริ่ม $h ชม.');
+  Future<void> _chooseTiming() async {
+    final label = _tr('分桌方式|Seating|分桌方式|จัดโต๊ะ');
+    final result = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: const Color(0xff292725),
+      builder: (c) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(label, style: kingSectionTitleStyle)),
+                const CloseButton(color: Colors.white70),
+              ],
+            ),
+            for (final h in [0, 1, 3, 6, 12, 24, -1])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  h == 0
+                      ? _tr('手动分桌|Manual|手動分桌|จัดเอง')
+                      : h < 0
+                      ? _tr('自定义时间|Custom time|自訂時間|กำหนดเวลา')
+                      : _beforeStart(h),
+                  style: const TextStyle(color: Colors.white),
+                ),
+                trailing: (_autoSeatHours ?? 0) == h
+                    ? const Icon(Icons.check, color: _optionGold)
+                    : null,
+                onTap: () => Navigator.pop(c, h),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result == -1) {
+      await _wheel(
+        label,
+        [
+          [
+            for (var h = 1; h <= TogetherPartyDraft.maxAutoSeatHours; h++)
+              _beforeStart(h),
+          ],
+        ],
+        [(_autoSeatHours ?? 24) - 1],
+        (v) => _autoSeatHours = v.first + 1,
+      );
+    } else {
+      setState(() => _autoSeatHours = result == 0 ? null : result);
+    }
+  }
+
+  Widget _optionLine(
+    String title,
+    Widget end, {
+    VoidCallback? tap,
+    bool arrow = true,
+    String? note,
+  }) => InkWell(
+    onTap: tap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: title,
+                children: [
+                  if (note != null)
+                    TextSpan(
+                      text: '  $note',
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * .44,
+            ),
+            child: end,
+          ),
+          if (tap != null && arrow)
+            const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
+        ],
+      ),
+    ),
+  );
+  Widget _ruleSwitch(
+    String title,
+    bool value,
+    ValueChanged<bool>? change, {
+    String? note,
+  }) => _optionLine(
+    title,
+    SizedBox(
+      width: 40,
+      height: 26,
+      child: FittedBox(
+        child: CupertinoSwitch(
+          value: value,
+          activeTrackColor: _optionGold,
+          thumbColor: value ? const Color(0xff30271c) : Colors.white,
+          onChanged: change == null ? null : (v) => setState(() => change(v)),
+        ),
+      ),
+    ),
+    note: note,
+    arrow: false,
+    tap: change == null ? null : () => setState(() => change(!value)),
+  );
+  Widget _eventOptions() {
+    final all = _workspace.tablesList;
+    final n = _tablePool.length;
+    final size = all.length;
+    const heading = TextStyle(
+      fontSize: 17,
+      fontWeight: FontWeight.bold,
+      color: Colors.white,
+    );
+    const secondary = TextStyle(color: Color(0xffc9bda9), fontSize: 13);
+    const line = Divider(height: 1, color: Color(0x10ffffff));
+    final modes = [
+      TogetherFeeMode.aa,
+      TogetherFeeMode.menPay,
+      if (!_daily) TogetherFeeMode.hostTreat,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(_tr('选择卡座|Tables|選擇卡座|เลือกโต๊ะ'), style: heading),
+              ),
+              Text(
+                _tr(
+                  '已选 $n 桌 · $_tableCapacity 座|$n ${n == 1 ? "table" : "tables"} · $_tableCapacity seats|已選 $n 桌 · $_tableCapacity 座|$n โต๊ะ · $_tableCapacity ที่นั่ง',
+                ),
+                style: const TextStyle(color: _optionGold, fontSize: 13),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (all.isEmpty)
+            Text(_tr('暂无可选卡座|No tables available|暫無可選卡座|ไม่มีโต๊ะ')),
+          LayoutBuilder(
+            builder: (_, box) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, table) in all.indexed)
+                  if (_expandedTables || i < 8 || _tablePool.contains(table))
+                    SizedBox(
+                      width: (box.maxWidth - 24) / 4,
+                      child: _tableTile(table),
+                    ),
+              ],
+            ),
+          ),
+          Row(
+            children: [
+              if (size > 8)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    foregroundColor: _optionGold,
+                  ),
+                  onPressed: () =>
+                      setState(() => _expandedTables = !_expandedTables),
+                  child: Row(
+                    children: [
+                      Text(
+                        _expandedTables
+                            ? _tr('收起卡座|Collapse|收起卡座|ย่อ')
+                            : _tr(
+                                '全部卡座（$size）|All tables ($size)|全部卡座（$size）|ทั้งหมด ($size)',
+                              ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(width: 5),
+                      SizedBox.square(
+                        dimension: 22,
+                        child: RotatedBox(
+                          quarterTurns: _expandedTables ? 2 : 0,
+                          child: const CustomPaint(painter: _FoldArrow()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Spacer(),
+              if (all.isNotEmpty && (size <= 30 || n > 0))
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    foregroundColor: Colors.white70,
+                  ),
+                  onPressed: () => _changeTables(null),
+                  child: Text(
+                    n == 0
+                        ? _tr('全选|Select all|全選|เลือกทั้งหมด')
+                        : _tr('清空选择|Clear|清空選擇|ล้าง'),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          _formPanel([
+            _optionLine(
+              _tr('每桌套餐|Package per table|每桌套餐|แพ็กเกจต่อโต๊ะ'),
+              Text(
+                _package?.name ??
+                    (_none
+                        ? _tr('无套餐|No package|無套餐|ไม่มีแพ็กเกจ')
+                        : _tr('请选择|Select|請選擇|เลือก')),
+                textAlign: TextAlign.right,
+                style: secondary,
+              ),
+              tap: _pickPackage,
+            ),
+            line,
+            _optionLine(
+              _tr('分桌方式|Seating|分桌方式|จัดโต๊ะ'),
+              Text(
+                _fridayStart != null
+                    ? _tr(
+                        '周四自动分桌|Thursday auto seating|週四自動分桌|อัตโนมัติวันพฤหัสบดี',
+                      )
+                    : _autoSeatHours == null
+                    ? _tr('手动分桌|Manual|手動分桌|จัดเอง')
+                    : _beforeStart(_autoSeatHours!),
+                style: secondary,
+              ),
+              tap: _fridayStart != null ? null : _chooseTiming,
+            ),
+          ], compact: true),
+          const SizedBox(height: 20),
+          Text(_tr('报名条件|Entry rules|報名條件|เงื่อนไข'), style: heading),
+          const SizedBox(height: 10),
+          _formPanel([
+            if (_fridayStart == null) ...[
+              _optionLine(
+                _tr('费用分担|Payment|費用分擔|การชำระ'),
+                const SizedBox.shrink(),
+              ),
+              Container(
+                padding: const EdgeInsets.all(4),
+                margin: const EdgeInsets.only(bottom: 13),
+                decoration: BoxDecoration(
+                  color: const Color(0xff151515),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Row(
+                  children: [
+                    for (final mode in modes)
+                      Expanded(
+                        child: Semantics(
+                          selected: mode == _fee,
+                          button: true,
+                          child: InkWell(
+                            onTap: () => setState(() {
+                              _fee = mode;
+                              _error = null;
+                            }),
+                            child: Container(
+                              alignment: Alignment.center,
+                              constraints: const BoxConstraints(minHeight: 34),
+                              decoration: BoxDecoration(
+                                color: mode == _fee
+                                    ? const Color(0xff423728)
+                                    : null,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                switch (mode) {
+                                  TogetherFeeMode.aa => 'AA',
+                                  TogetherFeeMode.menPay => _tr(
+                                    '男A女免|Men pay|男A女免|ผู้ชายจ่าย',
+                                  ),
+                                  TogetherFeeMode.hostTreat => _tr(
+                                    '我请客|Free|我請客|ฟรี',
+                                  ),
+                                },
+                                style: TextStyle(
+                                  color: mode == _fee
+                                      ? _optionGold
+                                      : Colors.white60,
+                                  fontSize: 13,
+                                  fontWeight: mode == _fee
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              line,
+            ],
+            _ruleSwitch(
+              _tr('男女配比|Gender split|男女配比|สัดส่วนชายหญิง'),
+              _usesGenderPricing,
+              _fee == TogetherFeeMode.menPay ? null : (v) => _genderRatio = v,
+            ),
+            if (_usesGenderPricing)
+              _pair(
+                _field(_tr('男士名额|Men|男士名額|ชาย'), _maleSeats, number: true),
+                _field(_tr('女士名额|Women|女士名額|หญิง'), _femaleSeats, number: true),
+              ),
+            if (_fee != TogetherFeeMode.hostTreat) ...[
+              line,
+              _ruleSwitch(
+                _tr('接受金币抵扣|Accept coins|接受金幣抵扣|รับเหรียญ'),
+                _allowCoins,
+                (v) => _allowCoins = v,
+                note: _tr('10 金币抵 1 元|10 coins = ¥1|10 金幣抵 1 元|10 เหรียญ = ¥1'),
+              ),
+            ],
+            line,
+            _ruleSwitch(_tr('AI 卡颜|AI score|AI 卡顏|คะแนน AI'), _scoreEnabled, (
+              v,
+            ) {
+              _scoreEnabled = v;
+              if (!v) {
+                _maleScore.clear();
+                _femaleScore.clear();
+              }
+            }),
+            if (_scoreEnabled)
+              _pair(
+                _field(
+                  _tr('男士最低分|Men min.|男士最低分|ชายขั้นต่ำ'),
+                  _maleScore,
+                  number: true,
+                ),
+                _field(
+                  _tr('女士最低分|Women min.|女士最低分|หญิงขั้นต่ำ'),
+                  _femaleScore,
+                  number: true,
+                ),
+              ),
+            line,
+            _ruleSwitch(_tr('年龄限制|Age limits|年齡限制|จำกัดอายุ'), _ageEnabled, (
+              v,
+            ) {
+              _ageEnabled = v;
+              if (!v) {
+                _minimumAge.clear();
+                _maximumAge.clear();
+                _allowOverage = false;
+              }
+            }),
+            if (_ageEnabled)
+              _pair(
+                _field(
+                  _tr('最低年龄|Min age|最低年齡|อายุต่ำสุด'),
+                  _minimumAge,
+                  number: true,
+                ),
+                _field(
+                  _tr('最高年龄|Max age|最高年齡|อายุสูงสุด'),
+                  _maximumAge,
+                  number: true,
+                ),
+              ),
+            line,
+            _optionLine(
+              _tr('参加规则|Guest instructions|參加規則|กติกา'),
+              const SizedBox.shrink(),
+            ),
+            TextField(
+              controller: _welcome,
+              maxLines: 2,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                filled: false,
+                hintText: _tr(
+                  '填写报名须知或其他要求（选填）|Optional guest instructions|填寫報名須知或其他要求（選填）|กติกาเพิ่มเติม',
+                ),
+                hintStyle: const TextStyle(color: Colors.white38),
+              ),
+            ),
+            const SizedBox(height: 12),
+            line,
+            _moreRules(),
+          ], compact: true),
+        ],
+      ),
+    );
+  }
+
+  void _nextOfficial() {
+    FocusScope.of(context).unfocus();
+    final count = int.tryParse(_capacity.text);
+    String? error;
+    if (_theme.text.trim().isEmpty || _theme.text.trim().length > 30) {
+      error = _tr(
+        '请填写1至30字的活动名称|Enter a name (1–30 characters)|請填寫1至30字的活動名稱|ใส่ชื่อ 1–30 ตัวอักษร',
+      );
+    } else if (_background == null) {
+      error = _tr('请选择活动封面|Select a cover|請選擇活動封面|เลือกภาพปก');
+    } else if (count == null || count < 2) {
+      error = _tr('人数上限至少为2人|Minimum capacity is 2|人數上限至少為2人|ขั้นต่ำ 2 คน');
+    } else if (_fee == TogetherFeeMode.aa &&
+        TogetherPartyDraft.parseMoney(_price.text) == null) {
+      error = _tr(
+        '请填写报名费，免费填0|Enter a fee or 0 for free|請填寫報名費，免費填0|ระบุราคา หรือ 0 ถ้าฟรี',
+      );
+    } else {
+      error = _schedule.validate(_activeStart, _activeEnd, DateTime.now());
+    }
+    setState(() {
+      _error = error;
+      if (error == null) _step = 1;
+    });
+  }
+
+  Widget _officialPage() {
+    final first = _step == 0;
+    return PopScope(
+      canPop: first && !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) _previous();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xff111111),
+        appBar: kingAppBar(
+          context: context,
+          centerTitle: true,
+          foregroundColor: Colors.white,
+          leading: KingBackButton(
+            onPressed: () {
+              if (!_busy) _previous();
+            },
+          ),
+          title: Text(
+            _tr(
+              first
+                  ? '发布活动|Publish event|發佈活動|เผยแพร่กิจกรรม'
+                  : '卡座与报名条件|Tables and entry rules|卡座與報名條件|โต๊ะและเงื่อนไข',
+            ),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  key: ValueKey(_step),
+                  child: first ? _officialStart() : _eventOptions(),
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.orangeAccent),
+                  ),
+                ),
+              const Divider(height: 1, color: Colors.white12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: _pair(
+                  OutlinedButton(
+                    onPressed: _busy ? null : _saveOfficial,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      foregroundColor: legacyGold,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      backgroundColor: first ? null : const Color(0xff2b2b2b),
+                      side: first
+                          ? const BorderSide(color: legacyGold)
+                          : BorderSide.none,
+                    ),
+                    child: Text(_tr('保存草稿|Save draft|儲存草稿|บันทึกร่าง')),
+                  ),
+                  FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : first
+                        ? _nextOfficial
+                        : _review,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      backgroundColor: first ? legacyGold : _optionGold,
+                      foregroundColor: Colors.black,
+                    ),
+                    child: Text(
+                      _tr(
+                        first
+                            ? '下一步|Next|下一步|ถัดไป'
+                            : '核对活动|Review|核對活動|ตรวจสอบ',
+                      ),
+                    ),
+                  ),
+                  secondFlex: first ? 1 : 2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _officialStart() {
     String t(String values) => reservationText(context, values);
     final store = _store!;
@@ -1506,146 +2585,132 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
         : _daily
         ? _Frequency.daily
         : _Frequency.once;
-    Widget choice(_Frequency mode, IconData icon, String label, String detail) {
+    void manageFriday() => Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            FridaySchedulePage(storeRef: store.ref, storeName: store.name),
+      ),
+    );
+    Widget modeButton(_Frequency mode, String label) {
       final selected = mode == current;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Material(
-          color: selected ? const Color(0xff302b26) : const Color(0xff202020),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: selected
-                ? const BorderSide(color: legacyGold)
-                : BorderSide.none,
+      return Expanded(
+        child: TextButton(
+          key: ValueKey('publish-${mode.name}'),
+          onPressed: () {
+            if (mode == _Frequency.friday && slots.isEmpty) {
+              manageFriday();
+              return;
+            }
+            if (!selected) _selectFrequency(mode);
+          },
+          style: TextButton.styleFrom(
+            foregroundColor: selected ? legacyGold : Colors.white70,
+            backgroundColor: selected
+                ? const Color(0xff38312a)
+                : const Color(0xff202020),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: selected
+                  ? const BorderSide(color: legacyGold)
+                  : BorderSide.none,
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            key: ValueKey('publish-${mode.name}'),
-            selected: selected,
-            selectedColor: legacyGold,
-            onTap: () {
-              if (!selected) _selectFrequency(mode);
-            },
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 7,
-            ),
-            leading: Icon(icon, color: legacyGold),
-            title: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                detail,
-                style: const TextStyle(
-                  color: Colors.white60,
-                  fontSize: 13,
-                  height: 1.45,
-                ),
-              ),
-            ),
-            trailing: Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected ? legacyGold : Colors.white30,
-              size: 21,
-            ),
-          ),
+          child: Text(label, textAlign: TextAlign.center),
         ),
       );
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.storefront_outlined,
-                color: legacyGold,
-                size: 22,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  store.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 19,
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xff202020),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                if (store.name
+                    .toLowerCase()
+                    .replaceAll(' ', '')
+                    .contains('kingclub'))
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/legacy/aa/kingclub-store.png',
+                      width: 42,
+                      height: 42,
+                    ),
+                  )
+                else
+                  const Icon(Icons.storefront_outlined, color: legacyGold),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        store.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        store.address,
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text(
+            t('活动类型|Event type|活動類型|ประเภทกิจกรรม'),
+            style: kingSectionTitleStyle,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              modeButton(_Frequency.once, t('单场|One-off event|單場|ครั้งเดียว')),
+              const SizedBox(width: 8),
+              modeButton(_Frequency.daily, t('连续多天|Daily series|連續多天|หลายวัน')),
+              const SizedBox(width: 8),
+              modeButton(
+                _Frequency.friday,
+                t('每周五|Friday AA series|每週五|ทุกวันศุกร์'),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           Text(
-            store.address.startsWith(widget.cityName)
-                ? store.address
-                : [
-                    widget.cityName,
-                    if (store.address.isNotEmpty) store.address,
-                  ].join(' · '),
-            style: const TextStyle(color: Colors.white60, fontSize: 13),
+            t('活动信息|Event information|活動資訊|ข้อมูลกิจกรรม'),
+            style: kingSectionTitleStyle,
           ),
-          const SizedBox(height: 26),
-          choice(
-            _Frequency.once,
-            Icons.event_outlined,
-            t('单场活动|One-off event|單場活動|กิจกรรมครั้งเดียว'),
-            t(
-              '自选日期、时间和卡座|Choose the date, time and tables|自選日期、時間和卡座|เลือกวัน เวลา และโต๊ะ',
+          const SizedBox(height: 12),
+          _eventFields(),
+          const SizedBox(height: 12),
+          _formPanel([
+            MerchantPosterPanel(
+              cover: _background,
+              posters: _posters,
+              onLibrary: _busy ? null : () => _pickArtwork(true),
+              onUpload: _busy ? null : () => _pickArtwork(true, upload: true),
+              onReset: _busy ? null : () => setState(() => _posters = []),
             ),
-          ),
-          choice(
-            _Frequency.daily,
-            Icons.date_range_outlined,
-            t('连续多天|Daily series|連續多天|หลายวันติดต่อกัน'),
-            t(
-              '每天同一时段，各场独立报名|Same time each day, separate bookings|每天同一時段，各場獨立報名|เวลาเดียวกันทุกวัน แยกจองแต่ละรอบ',
-            ),
-          ),
-          if (slots.isNotEmpty)
-            choice(
-              _Frequency.friday,
-              Icons.event_repeat_outlined,
-              t(
-                '每周五 · AA 派对|Friday AA series|每週五 · AA 派對|ปาร์ตี้ AA ทุกวันศุกร์',
-              ),
-              t(
-                '北京时间 20:00 至次日 02:00|20:00–02:00 next day, Beijing time|北京時間 20:00 至次日 02:00|20:00–02:00 วันถัดไป เวลาโดยปักกิ่ง',
-              ),
-            ),
-          if (_fridayStart != null) ...[
-            Text(
-              t('选择首场日期|First Friday|選擇首場日期|เลือกวันศุกร์แรก'),
-              style: const TextStyle(color: Colors.white70),
-            ),
-            _fridayDates(slots),
-          ],
-          if (widget.publication != null)
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: legacyGold),
-              icon: const Icon(Icons.calendar_month_outlined, size: 19),
-              label: Text(
-                t('管理周五排期|Manage Fridays|管理週五排期|จัดการตารางวันศุกร์'),
-              ),
-              onPressed: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => FridaySchedulePage(
-                    storeRef: store.ref,
-                    storeName: store.name,
-                  ),
-                ),
-              ),
-            ),
+          ]),
         ],
       ),
     );
@@ -1903,9 +2968,7 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
                 key: ValueKey('personal-party-step-$_step'),
                 padding: EdgeInsets.zero,
                 children: [
-                  if (_step == 0 && _official && _store != null)
-                    _officialStart()
-                  else if (_step == 0) ...[
+                  if (_step == 0) ...[
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         24,
@@ -2395,7 +3458,11 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.translucent,
     onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-    child: _guided ? _personalPage() : _standardPage(context),
+    child: _merchantForm
+        ? _officialPage()
+        : _guided
+        ? _personalPage()
+        : _standardPage(context),
   );
 
   Widget _standardPage(BuildContext context) => LegacyClubScaffold(
@@ -2561,4 +3628,27 @@ class _TogetherPartyCreatePageState extends State<TogetherPartyCreatePage> {
       ],
     ),
   );
+}
+
+class _FoldArrow extends CustomPainter {
+  const _FoldArrow();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.drawPath(
+      Path()
+        ..moveTo(6.5, 9)
+        ..lineTo(12, 16)
+        ..lineTo(17.5, 9),
+      Paint()
+        ..color = const Color(0xffdccdbb)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.75
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FoldArrow oldDelegate) => false;
 }
